@@ -37,8 +37,6 @@ namespace VirtuaTennis.UnityPort.Ball
     /// </summary>
     public sealed class BallMoveReachSampler
     {
-        private const int SpecialReachFlag = 0x100;
-        private const int CandidateFlag = 0x4;
         private const float CandidateSentinel = 9999f;
 
         private readonly BallPlayerReachState[] _players;
@@ -136,10 +134,10 @@ namespace VirtuaTennis.UnityPort.Ball
 
                             if (player.CaptureCrossingPosition)
                             {
-                                player.SpecialInterceptionPosition = new Vector3(
+                                player.ReachPosition = new Vector3(
                                     position.X,
                                     position.Y,
-                                    player.SpecialInterceptionPosition.Z);
+                                    player.ReachPosition.Z);
                             }
 
                             player.SpecialReachTime = (int)(t - frameDuration);
