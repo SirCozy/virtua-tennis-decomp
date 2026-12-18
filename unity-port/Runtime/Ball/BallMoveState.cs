@@ -68,7 +68,10 @@ namespace VirtuaTennis.UnityPort.Ball
         public int SpecialInterceptionTime;
         public int BounceAtReach;
         public int PeakSampleIndex;
+        public int ReachProfileIndex;
 
+        public bool HasReachCandidate;
+        public bool CaptureCrossingPosition;
         public bool HasLastLowBallSample;
         public bool HasFirstLowBallSample;
         public bool HasPeakSample;
