@@ -22,7 +22,7 @@ namespace VirtuaTennis.UnityPort.Ball
         // C: BF(48), BI(76), BI(80), BI(84)
         public float FrameDuration;
         public int FrameBounceCount;
-        public int BallType;
+        public int BounceProfileIndex;
         public int Flags;
 
         // C: BV(12), BV(52), BV(88), BV(100)
