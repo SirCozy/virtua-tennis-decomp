@@ -23,9 +23,10 @@ namespace VirtuaTennis.UnityPort.Ball
     /// Deterministic port of the trajectory/bounce portion of
     /// src/ballmove_b.c::ballMove.
     ///
-    /// Player reach/interception sampling and the original net/line/foot-slide
-    /// callbacks are deliberately separate follow-up work. This class does not
-    /// claim the full ballMove routine has been ported.
+    /// Optional player reach/interception sampling is executed in original
+    /// substep order when a BallMoveReachSampler is supplied. Original bounce
+    /// tables, line-crossing math, and net/line/foot-slide callbacks remain
+    /// injected or unported dependencies; this is not the full ballMove routine.
     /// </summary>
     public static class BallMoveSimulation
     {
