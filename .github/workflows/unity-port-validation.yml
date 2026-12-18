@@ -1,0 +1,32 @@
+name: Unity port validation
+
+on:
+  push:
+    branches:
+      - unity-port/csharp
+    paths:
+      - "unity-port/**"
+      - ".github/workflows/unity-port-validation.yml"
+  pull_request:
+    paths:
+      - "unity-port/**"
+      - ".github/workflows/unity-port-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build standalone gameplay port
+        run: dotnet build unity-port/Validation/UnityPort.Validation.csproj --configuration Release
+      - name: Run deterministic smoke tests
+        run: dotnet run --project unity-port/Validation/UnityPort.Validation.csproj --configuration Release --no-build
