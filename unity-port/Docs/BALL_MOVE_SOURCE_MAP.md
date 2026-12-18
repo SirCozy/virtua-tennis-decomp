@@ -61,7 +61,7 @@ Each player record is 3,448 bytes. The routine reads/writes these offsets:
 | `+0xCBC` | `PI(p, 3260)` | Bounce number associated with selected reach sample |
 | `+0xD30` | `PI(p, 3376)` | Peak/near-player sample index |
 
-The flags and fields above are described by observed use, not invented semantic names. The next port slice must implement the two player loops and the final reach-position selection using typed player state, and must preserve the original sign tests and sample ordering.
+The flags and fields above are described by observed use, not invented semantic names. The C# implementation now contains a typed sampler for these loops and is wired into `BallMoveSimulation.AdvanceFrame`. The original reach-profile table and exact `vecLineCrossXZ` adapter remain injected dependencies; until those are populated from source, this slice is not a complete source-equivalent implementation.
 
 ## Exact sampling order observed in the source
 
