@@ -22,4 +22,19 @@ This directory is the Unity-port workspace for this fork. The original Dreamcast
 
 ## Status
 
-The first implementation slice is committed under `Runtime/Ball/`: typed ball/player-reach state and a deterministic trajectory/bounce stepper. It ports the source's substep integration, horizontal spin/velocity decay, 0.35 ground threshold, two-bounce loop, bounce snapshots, and frame-boundary bookkeeping. It is intentionally marked partial: original table extraction, exact caller/pointer-base mapping, per-player reach/interception sampling, and net/line/foot-slide events remain open. Do not integrate it into the live Unity scene until those dependencies are mapped and tests are added.
+### Implemented
+- Typed ball and player-reach state definitions.
+- Deterministic trajectory/bounce stepper for the core `ballMove` substep loop.
+- Injected bounce-coefficient contract. No guessed coefficients or Unity Rigidbody substitution.
+- Standalone .NET validation project under `Validation/`, compiling the runtime C# without requiring the Unity Editor.
+- GitHub Actions workflow that builds the validation project and runs deterministic smoke tests on changes to this port.
+
+### Not yet complete
+- Original bounce table extraction and exact surface-mode selector mapping.
+- Per-player reach/interception sampling, including the `0x8C105FE0` profile flags.
+- Exact caller argument/base relationship for the ball record.
+- Unity adapters for `netHitBall`, `lineJudgeCall`, and `seFootSlide`.
+- Deterministic parity fixtures covering all source branches.
+- Player movement, CPU planning, racket contact, service, scoring, and match orchestration.
+
+The current C# is a first gameplay subsystem port, not a complete conversion of all 614 C source units and not yet a playable match. The standalone validation harness is an early compile/smoke-test gate; passing it does not establish source parity or Unity Play Mode correctness.
