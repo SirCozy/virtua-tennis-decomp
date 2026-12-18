@@ -10,7 +10,7 @@ namespace VirtuaTennis.UnityPort.Ball
     /// </summary>
     public interface IBallBounceTable
     {
-        BallBounceCoefficients Resolve(int ballType, int surfaceMode);
+        BallBounceCoefficients Resolve(int bounceProfileIndex, int surfaceMode);
     }
 
     public interface IBallMoveEvents
