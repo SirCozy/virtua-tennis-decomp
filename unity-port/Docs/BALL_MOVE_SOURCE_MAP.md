@@ -36,7 +36,7 @@ The C uses two data sources to calculate bounce multipliers:
 - `0x8C105FD0 + BounceProfileIndex * 24` (vertical and horizontal factors at +0 and +4).
 - `0x8C106314 + surfaceMode * 292` (vertical and horizontal factors at +0 and +4).
 
-The vertical multiplier is the negative product of the two vertical factors. The horizontal multiplier is the product of the horizontal factors. The second selector is derived from match flags and `stageNo`; that selection logic and the actual table contents are not yet ported. The C# implementation therefore requires an injected `IBallBounceTable` and must not be treated as complete until those tables and selection rules are populated from source.
+The vertical multiplier is the negative product of the two vertical factors. The horizontal multiplier is the product of the horizontal factors. The second selector is `1` when either bit 4 or bit 0 is set in the match-flags word at `0x8C295DDC`; otherwise it reads the integer at `0x8C1891E8` (whose semantic name is not yet established). That selection logic and the actual table contents are not yet ported. The C# implementation therefore requires an injected `IBallBounceTable` and must not be treated as complete until those tables and selection rules are populated from source.
 
 ## Player fields sampled by ballMove
 
