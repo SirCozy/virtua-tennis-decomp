@@ -44,13 +44,12 @@ namespace VirtuaTennis.UnityPort.Ball
 
             int step = 0;
             int localBounceCount = 0;
+            state.Flags &= ~1;
 
             // Mirrors the original do/while: continue until the frame's
             // substeps have elapsed AND two ground contacts have occurred.
             do
             {
-                float previousVerticalVelocity = state.Velocity.Y;
-
                 if (deltaTime != 1.0f)
                 {
                     state.Velocity = new Vector3(
