@@ -62,6 +62,8 @@ namespace VirtuaTennis.UnityPort.Ball
             IBallReachLineCrossing lineCrossing)
         {
             _players = players ?? throw new ArgumentNullException(nameof(players));
+            if (players.Length > 4)
+                throw new ArgumentOutOfRangeException(nameof(players), "The source routine allocates four player sampling slots.");
             _profiles = profiles ?? throw new ArgumentNullException(nameof(profiles));
             _lineCrossing = lineCrossing ?? throw new ArgumentNullException(nameof(lineCrossing));
 
