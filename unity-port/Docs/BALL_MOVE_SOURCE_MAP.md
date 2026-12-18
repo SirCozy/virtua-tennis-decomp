@@ -63,6 +63,17 @@ Each player record is 3,448 bytes. The routine reads/writes these offsets:
 
 The flags and fields above are described by observed use, not invented semantic names. The next port slice must implement the two player loops and the final reach-position selection using typed player state, and must preserve the original sign tests and sample ordering.
 
+## Exact sampling order observed in the source
+
+The routine keeps per-player temporary arrays for `lastHit`, `low`, `peak`, `reachHit`, `hit`, nearest low/high candidate distances, candidate positions, candidate times, and bounce numbers. On each trajectory substep:
+
+1. After the frame boundary (`t > BF(48)`), the first player loop handles special-reach players separately. It consults the reach-profile record at `0x8C105FE0 + ReachProfileIndex * 24`; bit `0x40000` selects the special plane. The ordinary/special plane crossing tests use court-side sign comparisons and the corresponding player plane depth. Capture-mode bit `0x4000` controls whether crossing X/Y is written into the player record.
+2. For ordinary players, the same loop records the first descending low-ball sample after the first bounce, records the first downward-velocity transition as the low sample, and tracks nearest candidate samples in the 22–28 and 25–28 height windows. Candidate selection uses the smaller absolute depth difference to the player's depth coordinate.
+3. The second player loop records the near-player peak sample once, then records the first ball crossing of the player's ordinary interception plane. If the ball is moving toward the player but no crossing was captured, the final loop computes a line crossing from the frame-start position/velocity.
+4. The final player loop selects the best high-window candidate when present, otherwise the low-window candidate; if neither exists it falls back to the ordinary interception sample. It then performs the fallback line-crossing calculation when required.
+
+These rules are source observations, not yet a completed C# implementation. They are documented here to prevent a simplified nearest-point approximation from being mistaken for the original behaviour.
+
 ## Still not ported
 
 - Per-player reach/interception sampling and final candidate selection.
