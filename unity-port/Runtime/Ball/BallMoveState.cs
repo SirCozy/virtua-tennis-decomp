@@ -80,7 +80,9 @@ namespace VirtuaTennis.UnityPort.Ball
     /// The original routine selects these products from two game tables:
     /// 0x8C105FD0/0x8C105FD4 and 0x8C106314 (+ 292-byte surface records).
     /// The values must be extracted/mapped before the simulation is considered
-    /// source-faithful. Do not fill these with guessed Unity physics values.
+    /// source-faithful. Vertical is the signed multiplier applied to Y velocity
+    /// (the original computes a negative product); Horizontal is the product
+    /// applied to X and Z velocity. Do not use guessed Unity physics values.
     /// </summary>
     public readonly struct BallBounceCoefficients
     {
