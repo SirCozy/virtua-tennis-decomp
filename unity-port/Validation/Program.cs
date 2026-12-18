@@ -10,6 +10,7 @@ static class Program
         Run("null bounce table is rejected", NullBounceTableIsRejected);
         Run("unit-step trajectory records two bounces", UnitStepRecordsTwoBounces);
         Run("non-unit substep applies scaled gravity and decay", NonUnitStepUsesScaledIntegration);
+        Run("reach sampler records the first ordinary interception", ReachSamplerRecordsCrossing);
         Console.WriteLine($"PASS: {_assertions} assertions");
         return 0;
     }
@@ -81,6 +82,38 @@ static class Program
               float.IsFinite(state.Velocity.Z), "velocity must remain finite");
     }
 
+    private static void ReachSamplerRecordsCrossing()
+    {
+        var player = new BallPlayerReachState
+        {
+            CourtSide = -1f,
+            PlayerDepth = 10f,
+            ReachPlaneDepth = 10f,
+            ReachReferenceDepth = 0f,
+            PlayerPosition = new Vector3(0f, 0f, 10f)
+        };
+        var players = new[] { player };
+        var sampler = new BallMoveReachSampler(players, new NoSpecialReachProfiles(), new FixedLineCrossing());
+        sampler.BeginFrame();
+        var sample = new Vector3(3f, 10f, 11f);
+        sampler.ObserveSubstep(
+            sampleIndex: 2,
+            frameDuration: 1f,
+            position: sample,
+            velocity: new Vector3(0f, 0f, 1f),
+            previousVelocity: new Vector3(0f, 1f, 1f),
+            bounceCount: 1);
+        sampler.Complete(
+            new Vector3(0f, 0f, 1f),
+            Vector3.Zero,
+            Vector3.UnitZ);
+
+        Check(players[0].HasInterceptionSample, "ordinary interception sample should be captured");
+        Check(players[0].InterceptionPosition == sample, "captured interception position should match the source sample");
+        Check(players[0].InterceptionTime == 1, "elapsed interception time should be clamped to one");
+        Check(players[0].SpecialReachTime == 1, "selected reach time should fall back to ordinary interception time");
+    }
+
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new Exception(message);
@@ -94,6 +127,17 @@ static class Program
             _coefficients = new BallBounceCoefficients(vertical, horizontal);
         public BallBounceCoefficients Resolve(int bounceProfileIndex, int surfaceMode) =>
             _coefficients;
+    }
+
+    private sealed class NoSpecialReachProfiles : IReachProfileTable
+    {
+        public bool UsesSpecialReachPlane(int reachProfileIndex) => false;
+    }
+
+    private sealed class FixedLineCrossing : IBallReachLineCrossing
+    {
+        public Vector3 Intersect(Vector3 frameStartPosition, Vector3 frameStartVelocity,
+            Vector3 playerPosition, Vector3 lineDirection) => playerPosition;
     }
 
     private sealed class RecordingEvents : IBallMoveEvents
