@@ -25,13 +25,14 @@ This directory is the Unity-port workspace for this fork. The original Dreamcast
 ### Implemented
 - Typed ball and player-reach state definitions.
 - Deterministic trajectory/bounce stepper for the core `ballMove` substep loop.
+- Per-player reach/interception sampling wired into the substep loop, including special-reach profile selection, low-ball samples, peak samples, nearest reach candidates, and final candidate selection. The reach-profile data and exact XZ line-crossing helper remain injected dependencies.
 - Injected bounce-coefficient contract. No guessed coefficients or Unity Rigidbody substitution.
 - Standalone .NET validation project under `Validation/`, compiling the runtime C# without requiring the Unity Editor.
 - GitHub Actions workflow that builds the validation project and runs deterministic smoke tests on changes to this port.
 
 ### Not yet complete
 - Original bounce table extraction and exact surface-mode selector mapping.
-- Per-player reach/interception sampling, including the `0x8C105FE0` profile flags.
+- Original reach-profile table contents at `0x8C105FE0` and exact `vecLineCrossXZ` adapter.
 - Exact caller argument/base relationship for the ball record.
 - Unity adapters for `netHitBall`, `lineJudgeCall`, and `seFootSlide`.
 - Deterministic parity fixtures covering all source branches.
