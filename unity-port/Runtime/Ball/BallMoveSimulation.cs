@@ -118,7 +118,7 @@ namespace VirtuaTennis.UnityPort.Ball
                         state.Position.Z);
 
                     BallBounceCoefficients coefficients =
-                        bounceTable.Resolve(state.BallType, surfaceMode);
+                        bounceTable.Resolve(state.BounceProfileIndex, surfaceMode);
 
                     state.Velocity = new Vector3(
                         state.Velocity.X * coefficients.Horizontal,
