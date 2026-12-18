@@ -22,4 +22,4 @@ This directory is the Unity-port workspace for this fork. The original Dreamcast
 
 ## Status
 
-The first implementation target is `ballMove`. Its C source has been inspected, but the C# translation is not yet complete. Before implementing the simulation, map the ball/player memory fields and the game-specific bounce tables into typed models so no guessed offsets or coefficients enter the port.
+The first implementation slice is committed under `Runtime/Ball/`: typed ball/player-reach state and a deterministic trajectory/bounce stepper. It ports the source's substep integration, horizontal spin/velocity decay, 0.35 ground threshold, two-bounce loop, bounce snapshots, and frame-boundary bookkeeping. It is intentionally marked partial: original table extraction, exact caller/pointer-base mapping, per-player reach/interception sampling, and net/line/foot-slide events remain open. Do not integrate it into the live Unity scene until those dependencies are mapped and tests are added.
