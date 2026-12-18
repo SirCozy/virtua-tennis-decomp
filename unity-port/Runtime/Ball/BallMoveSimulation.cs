@@ -37,7 +37,8 @@ namespace VirtuaTennis.UnityPort.Ball
             float deltaTime,
             int surfaceMode,
             IBallBounceTable bounceTable,
-            IBallMoveEvents events = null)
+            IBallMoveEvents events = null,
+            BallMoveReachSampler reachSampler = null)
         {
             if (bounceTable == null)
                 throw new ArgumentNullException(nameof(bounceTable));
@@ -45,11 +46,13 @@ namespace VirtuaTennis.UnityPort.Ball
             int step = 0;
             int localBounceCount = 0;
             state.Flags &= ~1;
+            reachSampler?.BeginFrame();
 
             // Mirrors the original do/while: continue until the frame's
             // substeps have elapsed AND two ground contacts have occurred.
             do
             {
+                Vector3 previousVelocity = state.Velocity;
                 if (deltaTime != 1.0f)
                 {
                     state.Velocity = new Vector3(
@@ -134,9 +137,22 @@ namespace VirtuaTennis.UnityPort.Ball
                     state.FrameStartVelocity = state.Velocity;
                 }
 
+                reachSampler?.ObserveSubstep(
+                    step,
+                    state.FrameDuration,
+                    state.Position,
+                    state.Velocity,
+                    previousVelocity,
+                    localBounceCount);
+
                 step++;
             }
             while (!(step > state.FrameDuration) || localBounceCount < 2);
+
+            reachSampler?.Complete(
+                state.Velocity,
+                state.FrameStartPosition,
+                state.FrameStartVelocity);
 
             return step;
         }
