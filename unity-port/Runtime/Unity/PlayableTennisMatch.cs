@@ -365,7 +365,8 @@ namespace VirtuaTennis.UnityPort.Unity
                 float crossingHeight = Mathf.Lerp(previousBallPosition.y, _ball.position.y, crossing);
                 if (crossingHeight < NetHeight && crossingHeight > 0.12f)
                 {
-                    AwardPoint("NET");
+                    if (_isServe) HandleServeFault("SERVE NET");
+                    else AwardPoint("NET");
                     return;
                 }
             }
@@ -391,16 +392,7 @@ namespace VirtuaTennis.UnityPort.Unity
                     bool diagonalBox = Mathf.Sign(_ball.position.x) == expectedWorldSide;
                     if (!receiverSide || !insideServiceBox || !diagonalBox)
                     {
-                        if (_serveFaults == 0)
-                        {
-                            _serveFaults = 1;
-                            _ballLive = false;
-                            _serving = true;
-                            _status = "FAULT - SECOND SERVE";
-                            _serveTimer = 0.9f;
-                            Invoke(nameof(RetryServe), _serveTimer);
-                        }
-                        else AwardPoint("DOUBLE FAULT");
+                        HandleServeFault("FAULT");
                         return;
                     }
                     _isServe = false;
@@ -422,6 +414,23 @@ namespace VirtuaTennis.UnityPort.Unity
             if (Mathf.Abs(_ball.position.x) > 7f || Mathf.Abs(_ball.position.z) > 14f || _ball.position.y < -2f)
             {
                 AwardPoint(_ball.position.z < 0 ? "CPU WINS RALLY" : "YOU WIN RALLY");
+            }
+        }
+
+        private void HandleServeFault(string reason)
+        {
+            if (_serveFaults == 0)
+            {
+                _serveFaults = 1;
+                _ballLive = false;
+                _serving = true;
+                _status = reason + " - SECOND SERVE";
+                _serveTimer = 0.9f;
+                Invoke(nameof(RetryServe), _serveTimer);
+            }
+            else
+            {
+                AwardPoint("DOUBLE FAULT");
             }
         }
 
