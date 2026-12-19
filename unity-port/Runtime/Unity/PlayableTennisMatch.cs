@@ -259,7 +259,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _playerVelocity = Vector3.MoveTowards(_playerVelocity, desiredVelocity, response * dt);
             Vector3 p = _player.position + _playerVelocity * dt;
             p.x = Mathf.Clamp(p.x, -4.25f, 4.25f);
-            p.z = Mathf.Clamp(p.z, -11.15f, -0.7f);
+            p.z = Mathf.Clamp(p.z, -13.1f, -0.7f);
             if ((p.x <= -4.249f && _playerVelocity.x < 0f) || (p.x >= 4.249f && _playerVelocity.x > 0f)) _playerVelocity.x = 0f;
             if (p.z <= -11.15f || p.z >= -0.7f) _playerVelocity.z = 0;
             _player.position = p;
@@ -321,7 +321,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private void UpdateCpu(float dt)
         {
             if (_cpuThink > 0f) _cpuThink -= dt;
-            Vector3 target = new Vector3(0f, _cpu.position.y, 8.9f);
+            Vector3 target = new Vector3(0f, _cpu.position.y, _serving && !_playerServing ? 12.7f : 8.9f);
             if (_ballLive)
             {
                 // Estimate where the descending ball will land, then move to a
@@ -472,7 +472,13 @@ namespace VirtuaTennis.UnityPort.Unity
             _recoverAfterShot = false;
             _lastHitterWasPlayer = playerServer;
             _isServe = true;
-            Vector3 server = playerServer ? _player.position : _cpu.position;
+            // The server must start behind the baseline, not inside the court.
+            Transform serverTransform = playerServer ? _player : _cpu;
+            serverTransform.position = new Vector3(
+                Mathf.Clamp(serverTransform.position.x, -2.5f, 2.5f),
+                0.95f,
+                playerServer ? -12.6f : 12.6f);
+            Vector3 server = serverTransform.position;
             Vector3 start = server + new Vector3(playerServer ? 0.35f : -0.35f, 1.45f, playerServer ? 0.2f : -0.2f);
             _ball.position = start;
             int courtSide = ((_playerPoints + _cpuPoints) & 1) == 0 ? -1 : 1;
@@ -484,7 +490,7 @@ namespace VirtuaTennis.UnityPort.Unity
             Vector3 serveDirection = new Vector3(targetX - start.x, 0f, targetZ - start.z).normalized;
             _ballSpin = 0f;
             _ballTopspin = 0f;
-            _ballVelocity = serveDirection * 16.0f + Vector3.up * 8.6f;
+            _ballVelocity = serveDirection * 18.0f + Vector3.up * 8.6f;
             _status = playerServer ? (_serveFaults == 0 ? "YOUR FIRST SERVE" : "YOUR SECOND SERVE") : (_serveFaults == 0 ? "CPU FIRST SERVE" : "CPU SECOND SERVE");
         }
 
