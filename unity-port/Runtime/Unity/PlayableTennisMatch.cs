@@ -1053,7 +1053,7 @@ namespace VirtuaTennis.UnityPort.Unity
             float bh = Mathf.Clamp(safe.height * 0.105f, 48f, 64f);
             float right = safeRight - 18f;
             float gap = 10f;
-            float bottom = safeBottom + 48f;
+            float bottom = safeBottom - 48f;
             topSpin = new Rect(right - bw, bottom - (bh + gap) * 2f, bw, bh);
             slice = new Rect(right - bw, bottom - (bh + gap), bw, bh);
             lob = new Rect(right - bw, bottom, bw, bh);
