@@ -66,6 +66,8 @@ namespace VirtuaTennis.UnityPort.Unity
         private bool _shotWasCharged;
         private float _swingTimer;
         private float _movementInputX, _movementInputZ;
+        private bool _lastHitterWasPlayer = true;
+        private bool _recoverAfterShot;
 
         private void Start()
         {
@@ -210,7 +212,17 @@ namespace VirtuaTennis.UnityPort.Unity
             try { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) speed *= _sprintMultiplier; }
             catch (InvalidOperationException) { }
             Vector3 desiredVelocity = input * speed;
-            float response = input.sqrMagnitude > 0.01f ? 8.5f : 12.5f;
+            // Recover towards a neutral backcourt position after striking.
+            // Any manual input takes priority over the recovery assist.
+            if (input.sqrMagnitude < 0.01f && _recoverAfterShot && _ballLive && _ballVelocity.z > 1.0f)
+            {
+                Vector3 home = new Vector3(Mathf.Clamp(-_ballVelocity.x * 0.12f, -1.4f, 1.4f), 0f, -9.4f);
+                Vector3 toHome = home - _player.position;
+                toHome.y = 0f;
+                if (toHome.magnitude > 0.35f) desiredVelocity = toHome.normalized * speed * 0.62f;
+                else _recoverAfterShot = false;
+            }
+            float response = input.sqrMagnitude > 0.01f ? 8.5f : 7.5f;
             _playerVelocity = Vector3.MoveTowards(_playerVelocity, desiredVelocity, response * dt);
             Vector3 p = _player.position + _playerVelocity * dt;
             p.x = Mathf.Clamp(p.x, -4.75f, 4.75f);
@@ -307,7 +319,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 bool inCourt = Mathf.Abs(_ball.position.x) <= CourtHalfWidth && Mathf.Abs(_ball.position.z) <= Baseline;
                 if (!inCourt)
                 {
-                    AwardPoint(onPlayerSide ? "CPU SHOT OUT" : "YOUR SHOT OUT");
+                    AwardPoint("SHOT OUT");
                     return;
                 }
                 if (_bounces >= 2)
@@ -334,6 +346,8 @@ namespace VirtuaTennis.UnityPort.Unity
             _ball.position = start;
             float side = _player.position.x < 0 ? 1f : -1f;
             _ballVelocity = new Vector3(side * 1.5f, 8.3f, 16.2f);
+            _lastHitterWasPlayer = true;
+            _recoverAfterShot = false;
             _status = "RALLY";
         }
 
@@ -385,6 +399,8 @@ namespace VirtuaTennis.UnityPort.Unity
         private void PlayerReturn(int shotType, float charge, float timing)
         {
             _hitCooldown = 0.42f;
+            _lastHitterWasPlayer = true;
+            _recoverAfterShot = true;
             _bounces = 0;
             _rallyHits++;
             float aim = Mathf.Clamp(_movementInputX * 2.1f + UnityEngine.Random.Range(-0.65f, 0.65f), -4.35f, 4.35f);
@@ -405,6 +421,7 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void CpuReturn()
         {
+            _lastHitterWasPlayer = false;
             _cpuThink = 0.55f;
             _bounces = 0;
             _rallyHits++;
@@ -420,8 +437,9 @@ namespace VirtuaTennis.UnityPort.Unity
         private void AwardPoint(string reason)
         {
             _ballLive = false;
-            bool playerWon = reason.StartsWith("YOU") || reason == "NET" || reason == "CPU SHOT OUT";
-            if (reason == "NET") playerWon = false;
+            bool playerWon;
+            if (reason == "NET" || reason == "SHOT OUT") playerWon = !_lastHitterWasPlayer;
+            else playerWon = reason.StartsWith("YOU");
             if (playerWon) _playerPoints++; else _cpuPoints++;
             _lastPoint = reason;
             _status = reason;
@@ -465,6 +483,8 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             _ballLive = false;
             _serving = true;
+            _recoverAfterShot = false;
+            _lastHitterWasPlayer = true;
             _bounces = 0;
             _player.position = new Vector3(0, 0.95f, -9.4f);
             _cpu.position = new Vector3(0, 0.95f, 9.4f);
