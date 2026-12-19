@@ -1,0 +1,433 @@
+#if UNITY_5_3_OR_NEWER
+using System;
+using UnityEngine;
+
+namespace VirtuaTennis.UnityPort.Unity
+{
+    /// <summary>
+    /// Boots a self-contained playable prototype when the package is present.
+    /// No scene authoring or third-party assets are required for the first run.
+    /// </summary>
+    public static class EtennisPlayableBootstrap
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void CreatePrototype()
+        {
+            if (UnityEngine.Object.FindObjectOfType<PlayableTennisMatch>() != null) return;
+            var root = new GameObject("E-TENNIS PLAYABLE PROTOTYPE");
+            root.AddComponent<PlayableTennisMatch>();
+        }
+    }
+
+    public sealed class PlayableTennisMatch : MonoBehaviour
+    {
+        private const float CourtHalfWidth = 5.485f;
+        private const float Baseline = 11.885f;
+        private const float NetHeight = 0.92f;
+
+        private Transform _player;
+        private Transform _cpu;
+        private Transform _ball;
+        private Transform _cameraRig;
+        private Camera _camera;
+        private Material _courtMat, _lineMat, _netMat, _playerMat, _cpuMat, _ballMat, _racketMat;
+        private Vector3 _ballVelocity;
+        private Vector3 _lastBounce;
+        private float _gravity = 17.5f;
+        private float _shotPower = 16f;
+        private float _playerSpeed = 7.2f;
+        private float _cpuSpeed = 5.4f;
+        private float _hitCooldown;
+        private float _serveTimer;
+        private float _cpuThink;
+        private int _bounces;
+        private int _playerPoints;
+        private int _cpuPoints;
+        private int _playerGames;
+        private int _cpuGames;
+        private int _playerSets;
+        private int _cpuSets;
+        private int _rallyHits;
+        private bool _ballLive;
+        private bool _serving = true;
+        private bool _gameOver;
+        private string _status = "YOUR SERVE";
+        private string _lastPoint = "";
+        private GUIStyle _titleStyle, _scoreStyle, _buttonStyle, _hintStyle;
+
+        private void Start()
+        {
+            Application.targetFrameRate = 60;
+            BuildMaterials();
+            BuildCourt();
+            BuildPlayers();
+            BuildCamera();
+            ResetPoint(true);
+        }
+
+        private void Update()
+        {
+            if (_gameOver)
+            {
+                if (Input.GetKeyDown(KeyCode.Return)) ResetMatch();
+                return;
+            }
+
+            float dt = Mathf.Min(Time.deltaTime, 0.04f);
+            _hitCooldown = Mathf.Max(0, _hitCooldown - dt);
+            ReadMovement(dt);
+            UpdateCpu(dt);
+            UpdateBall(dt);
+
+            if (Input.GetKeyDown(KeyCode.Space) && _serving) Serve();
+            if (Input.GetKeyDown(KeyCode.J)) TryPlayerHit(false);
+            if (Input.GetKeyDown(KeyCode.K)) TryPlayerHit(true);
+        }
+
+        private void BuildMaterials()
+        {
+            _courtMat = Mat(new Color(0.08f, 0.29f, 0.24f));
+            _lineMat = Mat(new Color(0.92f, 0.94f, 0.87f));
+            _netMat = Mat(new Color(0.12f, 0.15f, 0.17f));
+            _playerMat = Mat(new Color(0.95f, 0.63f, 0.16f));
+            _cpuMat = Mat(new Color(0.20f, 0.48f, 0.88f));
+            _ballMat = Mat(new Color(0.83f, 0.96f, 0.18f));
+            _racketMat = Mat(new Color(0.08f, 0.08f, 0.09f));
+        }
+
+        private static Material Mat(Color color)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var material = new Material(shader);
+            material.color = color;
+            return material;
+        }
+
+        private void BuildCourt()
+        {
+            Cube("Court", new Vector3(0, -0.18f, 0), new Vector3(11.8f, 0.35f, 24.8f), _courtMat);
+            float singles = 4.115f;
+            Line("Left sideline", new Vector3(-singles, 0.01f, 0), new Vector3(0.055f, 0.025f, 23.77f));
+            Line("Right sideline", new Vector3(singles, 0.01f, 0), new Vector3(0.055f, 0.025f, 23.77f));
+            Line("Left doubles alley", new Vector3(-CourtHalfWidth, 0.01f, 0), new Vector3(0.055f, 0.025f, 23.77f));
+            Line("Right doubles alley", new Vector3(CourtHalfWidth, 0.01f, 0), new Vector3(0.055f, 0.025f, 23.77f));
+            Line("Near baseline", new Vector3(0, 0.01f, -Baseline), new Vector3(11f, 0.025f, 0.055f));
+            Line("Far baseline", new Vector3(0, 0.01f, Baseline), new Vector3(11f, 0.025f, 0.055f));
+            Line("Service line near", new Vector3(0, 0.012f, -6.4f), new Vector3(8.23f, 0.025f, 0.055f));
+            Line("Service line far", new Vector3(0, 0.012f, 6.4f), new Vector3(8.23f, 0.025f, 0.055f));
+            Line("Centre service", new Vector3(0, 0.015f, 0), new Vector3(0.055f, 0.03f, 12.8f));
+            Line("Centre mark near", new Vector3(0, 0.02f, -Baseline + 0.12f), new Vector3(0.08f, 0.03f, 0.24f));
+            Line("Centre mark far", new Vector3(0, 0.02f, Baseline - 0.12f), new Vector3(0.08f, 0.03f, 0.24f));
+            Cube("Net", new Vector3(0, NetHeight * 0.5f, 0), new Vector3(11.1f, NetHeight, 0.12f), _netMat);
+            Cube("Net tape", new Vector3(0, NetHeight + 0.025f, 0), new Vector3(11.1f, 0.05f, 0.15f), _lineMat);
+            Cylinder("Left net post", new Vector3(-5.6f, 0.55f, 0), 0.09f, 1.1f, _netMat);
+            Cylinder("Right net post", new Vector3(5.6f, 0.55f, 0), 0.09f, 1.1f, _netMat);
+            Cube("Ground", new Vector3(0, -0.42f, 0), new Vector3(200, 0.2f, 200), Mat(new Color(0.055f, 0.12f, 0.13f)));
+        }
+
+        private void BuildPlayers()
+        {
+            _player = CreatePlayer("YOU", new Vector3(0, 0.95f, -9.4f), _playerMat);
+            _cpu = CreatePlayer("CPU", new Vector3(0, 0.95f, 9.4f), _cpuMat);
+            _ball = GameObject.CreatePrimitive(PrimitiveType.Sphere).transform;
+            _ball.name = "Tennis Ball";
+            _ball.localScale = Vector3.one * 0.24f;
+            _ball.GetComponent<Renderer>().material = _ballMat;
+            _ball.GetComponent<Collider>().enabled = false;
+        }
+
+        private Transform CreatePlayer(string label, Vector3 position, Material material)
+        {
+            var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            body.name = label;
+            body.transform.position = position;
+            body.transform.localScale = new Vector3(0.72f, 0.95f, 0.55f);
+            body.GetComponent<Renderer>().material = material;
+            body.GetComponent<Collider>().enabled = false;
+            var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            head.name = label + " Head";
+            head.transform.SetParent(body.transform, false);
+            head.transform.localPosition = new Vector3(0, 0.92f, 0);
+            head.transform.localScale = new Vector3(0.52f, 0.52f, 0.52f);
+            head.GetComponent<Renderer>().material = Mat(new Color(0.76f, 0.58f, 0.43f));
+            head.GetComponent<Collider>().enabled = false;
+            var racket = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            racket.name = label + " Racket";
+            racket.transform.SetParent(body.transform, false);
+            racket.transform.localPosition = new Vector3(0.52f, 0.15f, 0.12f);
+            racket.transform.localRotation = Quaternion.Euler(90, 0, 18);
+            racket.transform.localScale = new Vector3(0.055f, 0.48f, 0.055f);
+            racket.GetComponent<Renderer>().material = _racketMat;
+            racket.GetComponent<Collider>().enabled = false;
+            return body.transform;
+        }
+
+        private void BuildCamera()
+        {
+            var go = new GameObject("Match Camera");
+            _camera = go.AddComponent<Camera>();
+            go.AddComponent<AudioListener>();
+            _camera.fieldOfView = 48;
+            _camera.transform.position = new Vector3(0, 15.5f, -24.5f);
+            _camera.transform.rotation = Quaternion.Euler(27, 0, 0);
+            _camera.backgroundColor = new Color(0.035f, 0.07f, 0.09f);
+            _camera.clearFlags = CameraClearFlags.SolidColor;
+            var lightGo = new GameObject("Court Lighting");
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 1.25f;
+            light.transform.rotation = Quaternion.Euler(48, -32, 0);
+            RenderSettings.ambientLight = new Color(0.55f, 0.58f, 0.62f);
+        }
+
+        private void ReadMovement(float dt)
+        {
+            float x = Input.GetAxisRaw("Horizontal");
+            float z = Input.GetAxisRaw("Vertical");
+            Vector3 direction = new Vector3(x, 0, z);
+            if (direction.sqrMagnitude > 1) direction.Normalize();
+            Vector3 p = _player.position + direction * (_playerSpeed * dt);
+            p.x = Mathf.Clamp(p.x, -4.75f, 4.75f);
+            p.z = Mathf.Clamp(p.z, -11.15f, -0.7f);
+            _player.position = p;
+            if (direction.sqrMagnitude > 0.01f)
+                _player.forward = Vector3.Lerp(_player.forward, direction, dt * 10f);
+        }
+
+        private void UpdateCpu(float dt)
+        {
+            if (_cpuThink > 0) _cpuThink -= dt;
+            Vector3 target = new Vector3(0, _cpu.position.y, 8.8f);
+            if (_ballLive)
+            {
+                target.x = Mathf.Clamp(_ball.position.x + _ballVelocity.x * 0.25f, -4.6f, 4.6f);
+                target.z = Mathf.Clamp(_ball.position.z + 1.0f, 1.1f, 10.8f);
+            }
+            Vector3 next = Vector3.MoveTowards(_cpu.position, target, _cpuSpeed * dt);
+            _cpu.position = next;
+            if (_ballLive && _bounces > 0 && _cpuThink <= 0 &&
+                _ball.position.z > 0.5f && _ball.position.y < 2.15f &&
+                Vector3.Distance(new Vector3(_ball.position.x, 0, _ball.position.z),
+                                 new Vector3(_cpu.position.x, 0, _cpu.position.z)) < 1.55f)
+            {
+                CpuReturn();
+            }
+        }
+
+        private void UpdateBall(float dt)
+        {
+            if (!_ballLive) return;
+            _ballVelocity.y -= _gravity * dt;
+            _ball.position += _ballVelocity * dt;
+
+            if (_ball.position.z > -0.18f && _ball.position.z < 0.18f &&
+                _ball.position.y < NetHeight && _ball.position.y > 0.12f)
+            {
+                AwardPoint("NET");
+                return;
+            }
+
+            if (_ball.position.y <= 0.12f)
+            {
+                _ball.position = new Vector3(_ball.position.x, 0.12f, _ball.position.z);
+                _bounces++;
+                _lastBounce = _ball.position;
+                _ballVelocity.y = Mathf.Abs(_ballVelocity.y) * 0.68f;
+                _ballVelocity.x *= 0.91f;
+                _ballVelocity.z *= 0.91f;
+
+                bool onPlayerSide = _ball.position.z < 0;
+                bool inCourt = Mathf.Abs(_ball.position.x) <= CourtHalfWidth && Mathf.Abs(_ball.position.z) <= Baseline;
+                if (!inCourt)
+                {
+                    AwardPoint(onPlayerSide ? "CPU SHOT OUT" : "YOUR SHOT OUT");
+                    return;
+                }
+                if (_bounces >= 2)
+                {
+                    AwardPoint(onPlayerSide ? "CPU WINS RALLY" : "YOU WIN RALLY");
+                    return;
+                }
+            }
+
+            if (Mathf.Abs(_ball.position.x) > 7f || Mathf.Abs(_ball.position.z) > 14f || _ball.position.y < -2f)
+            {
+                AwardPoint(_ball.position.z < 0 ? "CPU WINS RALLY" : "YOU WIN RALLY");
+            }
+        }
+
+        private void Serve()
+        {
+            if (!_serving || _gameOver) return;
+            _serving = false;
+            _ballLive = true;
+            _bounces = 0;
+            _rallyHits = 0;
+            Vector3 start = _player.position + new Vector3(0.35f, 1.45f, 0.2f);
+            _ball.position = start;
+            float side = _player.position.x < 0 ? 1f : -1f;
+            _ballVelocity = new Vector3(side * 1.5f, 8.3f, 16.2f);
+            _status = "RALLY";
+        }
+
+        private void TryPlayerHit(bool power)
+        {
+            if (!_ballLive || _hitCooldown > 0 || _ball.position.z > 1.1f) return;
+            float distance = Vector3.Distance(
+                new Vector3(_ball.position.x, 0, _ball.position.z),
+                new Vector3(_player.position.x, 0, _player.position.z));
+            if (distance > 2.15f || _ball.position.y > 3.1f) return;
+            PlayerReturn(power);
+        }
+
+        private void PlayerReturn(bool power)
+        {
+            _hitCooldown = 0.38f;
+            _bounces = 0;
+            _rallyHits++;
+            Vector3 target = new Vector3(
+                Mathf.Clamp(-_player.position.x * 0.55f + UnityEngine.Random.Range(-1.8f, 1.8f), -4.2f, 4.2f),
+                0,
+                UnityEngine.Random.Range(5.8f, 10.7f));
+            Vector3 origin = _ball.position;
+            Vector3 horizontal = new Vector3(target.x - origin.x, 0, target.z - origin.z).normalized;
+            float speed = power ? 19.2f : 15.8f;
+            _ballVelocity = horizontal * speed + Vector3.up * (power ? 7.0f : 8.4f);
+            _status = power ? "POWER SHOT" : "FOREHAND";
+        }
+
+        private void CpuReturn()
+        {
+            _cpuThink = 0.55f;
+            _bounces = 0;
+            _rallyHits++;
+            Vector3 target = new Vector3(
+                Mathf.Clamp(_player.position.x * -0.7f + UnityEngine.Random.Range(-2.2f, 2.2f), -4.4f, 4.4f),
+                0,
+                UnityEngine.Random.Range(-10.5f, -5.8f));
+            Vector3 horizontal = new Vector3(target.x - _ball.position.x, 0, target.z - _ball.position.z).normalized;
+            _ballVelocity = horizontal * UnityEngine.Random.Range(14.5f, 17.2f) + Vector3.up * 8.1f;
+            _status = "CPU RETURN";
+        }
+
+        private void AwardPoint(string reason)
+        {
+            _ballLive = false;
+            bool playerWon = reason.StartsWith("YOU") || reason == "NET" || reason == "CPU SHOT OUT";
+            if (reason == "NET") playerWon = false;
+            if (playerWon) _playerPoints++; else _cpuPoints++;
+            _lastPoint = reason;
+            _status = reason;
+            _serveTimer = 1.25f;
+            Invoke(nameof(PrepareNextPoint), _serveTimer);
+        }
+
+        private void PrepareNextPoint()
+        {
+            if (_gameOver) return;
+            if (_playerPoints >= 4 && _playerPoints - _cpuPoints >= 2)
+            {
+                _playerGames++;
+                _playerPoints = _cpuPoints = 0;
+                if (_playerGames >= 6 && _playerGames - _cpuGames >= 2)
+                {
+                    _playerSets++;
+                    _playerGames = _cpuGames = 0;
+                }
+            }
+            else if (_cpuPoints >= 4 && _cpuPoints - _playerPoints >= 2)
+            {
+                _cpuGames++;
+                _playerPoints = _cpuPoints = 0;
+                if (_cpuGames >= 6 && _cpuGames - _playerGames >= 2)
+                {
+                    _cpuSets++;
+                    _playerGames = _cpuGames = 0;
+                }
+            }
+            if (_playerSets >= 1 || _cpuSets >= 1)
+            {
+                _gameOver = true;
+                _status = _playerSets > _cpuSets ? "MATCH WON" : "MATCH LOST";
+                return;
+            }
+            ResetPoint(false);
+        }
+
+        private void ResetPoint(bool first)
+        {
+            _ballLive = false;
+            _serving = true;
+            _bounces = 0;
+            _player.position = new Vector3(0, 0.95f, -9.4f);
+            _cpu.position = new Vector3(0, 0.95f, 9.4f);
+            _ball.position = _player.position + new Vector3(0.5f, 1.1f, 0);
+            _ballVelocity = Vector3.zero;
+            _status = first ? "YOUR SERVE" : "NEXT POINT";
+        }
+
+        private void ResetMatch()
+        {
+            _playerPoints = _cpuPoints = _playerGames = _cpuGames = _playerSets = _cpuSets = 0;
+            _gameOver = false;
+            ResetPoint(true);
+        }
+
+        private void OnGUI()
+        {
+            if (_titleStyle == null)
+            {
+                _titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, normal = { textColor = Color.white } };
+                _scoreStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, normal = { textColor = Color.white } };
+                _buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 17, fontStyle = FontStyle.Bold };
+                _hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, normal = { textColor = new Color(0.85f, 0.9f, 0.92f) } };
+            }
+            GUI.Label(new Rect(18, 12, 320, 34), "E-TENNIS  |  EXHIBITION", _titleStyle);
+            GUI.Label(new Rect(18, 48, 400, 28), "YOU  " + PointName(_playerPoints) + "  (" + _playerGames + ")     CPU  " + PointName(_cpuPoints) + "  (" + _cpuGames + ")", _scoreStyle);
+            GUI.Label(new Rect(18, 80, 360, 25), _status, _scoreStyle);
+            GUI.Label(new Rect(18, Screen.height - 32, 560, 24), "MOVE: WASD / ARROWS     FOREHAND: J     POWER: K     SERVE: SPACE", _hintStyle);
+
+            float bw = Mathf.Clamp(Screen.width * 0.17f, 112, 160);
+            float bh = 48;
+            float y = Screen.height - bh - 52;
+            if (GUI.Button(new Rect(Screen.width - bw * 2 - 30, y, bw, bh), "FOREHAND", _buttonStyle)) TryPlayerHit(false);
+            if (GUI.Button(new Rect(Screen.width - bw - 18, y, bw, bh), "POWER", _buttonStyle)) TryPlayerHit(true);
+            if (_serving && GUI.Button(new Rect(Screen.width - bw - 18, y - 58, bw, bh), "SERVE", _buttonStyle)) Serve();
+            if (_gameOver && GUI.Button(new Rect(Screen.width * 0.5f - 90, Screen.height * 0.5f, 180, 52), "PLAY AGAIN", _buttonStyle)) ResetMatch();
+        }
+
+        private static string PointName(int points)
+        {
+            if (points == 0) return "0";
+            if (points == 1) return "15";
+            if (points == 2) return "30";
+            if (points == 3) return "40";
+            return "AD";
+        }
+
+        private void OnDestroy()
+        {
+            Destroy(_courtMat); Destroy(_lineMat); Destroy(_netMat);
+            Destroy(_playerMat); Destroy(_cpuMat); Destroy(_ballMat); Destroy(_racketMat);
+        }
+
+        private static void Cube(string name, Vector3 position, Vector3 scale, Material material)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name; go.transform.position = position; go.transform.localScale = scale;
+            go.GetComponent<Renderer>().material = material;
+            go.GetComponent<Collider>().enabled = false;
+        }
+
+        private static void Line(string name, Vector3 position, Vector3 scale) => Cube(name, position, scale, Mat(new Color(0.92f, 0.94f, 0.87f)));
+
+        private static void Cylinder(string name, Vector3 position, float radius, float height, Material material)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = name; go.transform.position = position; go.transform.localScale = new Vector3(radius * 2, height * 0.5f, radius * 2);
+            go.GetComponent<Renderer>().material = material;
+            go.GetComponent<Collider>().enabled = false;
+        }
+    }
+}
+#endif
