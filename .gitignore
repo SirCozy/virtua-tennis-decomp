@@ -35,3 +35,14 @@ overlays/*/BASE
 # .NET validation build output
 **/bin/
 **/obj/
+
+# Unity project-generated files
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]serSettings/
+MemoryCaptures/
+Recordings/
