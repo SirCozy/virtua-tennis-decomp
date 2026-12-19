@@ -12,6 +12,7 @@ static class Program
         Run("serve let replays only a legal net-touch serve", ServeLetReplaysOnlyLegalNetTouch);
         Run("point attribution preserves current match behavior", PointAttributionPreservesCurrentBehavior);
         Run("point display preserves standard and advantage scoring", PointDisplayPreservesCurrentBehavior);
+        Run("player contact gate preserves source preconditions", PlayerContactGatePreservesSourcePreconditions);
         Run("null bounce table is rejected", NullBounceTableIsRejected);
         Run("unit-step trajectory records two bounces", UnitStepRecordsTwoBounces);
         Run("non-unit substep applies scaled gravity and decay", NonUnitStepUsesScaledIntegration);
