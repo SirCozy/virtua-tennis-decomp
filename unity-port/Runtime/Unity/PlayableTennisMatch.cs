@@ -725,13 +725,16 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void TryPlayerHit(int shotType, float charge)
         {
-            if (_pointEnding || !_ballLive || _lastHitterWasPlayer || _hitCooldown > 0f || _pendingShotTimer > 0f || _ball.position.z > 1.1f) return;
-            Vector3 flatBall = new Vector3(_ball.position.x, 0f, _ball.position.z);
-            Vector3 flatPlayer = new Vector3(_player.position.x, 0f, _player.position.z);
-            if (Vector3.Distance(flatBall, flatPlayer) > 2.85f || _ball.position.y > 3.6f) return;
+            if (_pointEnding || !_ballLive || _lastHitterWasPlayer || _hitCooldown > 0f ||
+                _pendingShotTimer > 0f || _ball.position.z > 1.1f)
+            {
+                _pendingShotAimX = 0f;
+                return;
+            }
 
-            // Start the racket swing first. Contact is resolved a few frames later,
-            // so releasing too early or too late can produce a genuine miss.
+            // The player has committed to a swing. Do not silently discard it
+            // just because the athlete is out of reach; ResolvePendingShot owns
+            // the actual contact test and reports a genuine swing-and-miss.
             _pendingShotType = shotType;
             _pendingShotCharge = charge;
             _pendingShotTimer = 0.055f;
@@ -740,7 +743,12 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void ResolvePendingShot(float dt)
         {
-            if (_pointEnding) { _pendingShotTimer = 0f; return; }
+            if (_pointEnding)
+            {
+                _pendingShotTimer = 0f;
+                _pendingShotAimX = 0f;
+                return;
+            }
             if (_pendingShotTimer <= 0f) return;
             _pendingShotTimer -= dt;
             if (_pendingShotTimer > 0f) return;
@@ -751,6 +759,7 @@ namespace VirtuaTennis.UnityPort.Unity
             if (!_ballLive || _lastHitterWasPlayer || _ball.position.z > 1.1f)
             {
                 _status = "SWING & MISS";
+                _pendingShotAimX = 0f;
                 return;
             }
 
@@ -760,6 +769,7 @@ namespace VirtuaTennis.UnityPort.Unity
             if (distance > 2.25f || _ball.position.y > 3.25f)
             {
                 _status = "SWING & MISS";
+                _pendingShotAimX = 0f;
                 return;
             }
 
@@ -843,6 +853,7 @@ namespace VirtuaTennis.UnityPort.Unity
             if (_pointEnding) return;
             _pointEnding = true;
             _pendingShotTimer = 0f;
+            _pendingShotAimX = 0f;
             _pointEndElapsed = 0f;
             _pointAnnouncementTimer = PointAnnouncementDuration;
             bool playerWon = TennisScoringRules.IsPlayerPointWinner(reason, _lastHitterWasPlayer);
