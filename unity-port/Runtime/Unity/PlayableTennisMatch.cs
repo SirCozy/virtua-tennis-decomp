@@ -555,7 +555,7 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             _ballLive = false;
             bool playerWon;
-            if (reason == "NET" || reason == "SHOT OUT") playerWon = !_lastHitterWasPlayer;
+            if (reason == "NET" || reason == "SHOT OUT" || reason == "DOUBLE FAULT") playerWon = !_lastHitterWasPlayer;
             else playerWon = reason.StartsWith("YOU");
             if (playerWon) _playerPoints++; else _cpuPoints++;
             _lastPoint = reason;
