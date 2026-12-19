@@ -72,6 +72,8 @@ namespace VirtuaTennis.UnityPort.Unity
         private float _cpuSwingTimer;
         private float _movementInputX, _movementInputZ;
         private bool _lastHitterWasPlayer = true;
+        private bool _isServe;
+        private int _serveFaults;
         private bool _recoverAfterShot;
         private int _mobileChargingShot;
         private float _mobileShotCharge;
@@ -375,11 +377,34 @@ namespace VirtuaTennis.UnityPort.Unity
                 _ballTopspin *= 0.28f;
 
                 bool onPlayerSide = _ball.position.z < 0;
-                bool inCourt = Mathf.Abs(_ball.position.x) <= CourtHalfWidth && Mathf.Abs(_ball.position.z) <= Baseline;
-                if (!inCourt)
+                if (_isServe && _bounces == 1)
                 {
-                    AwardPoint("SHOT OUT");
-                    return;
+                    bool receiverSide = _lastHitterWasPlayer ? _ball.position.z > 0f : _ball.position.z < 0f;
+                    bool insideServiceBox = Mathf.Abs(_ball.position.x) <= 4.115f && Mathf.Abs(_ball.position.z) >= 6.4f && Mathf.Abs(_ball.position.z) <= Baseline;
+                    int expectedSide = ((_playerPoints + _cpuPoints) & 1) == 0 ? -1 : 1;
+                    bool diagonalBox = Mathf.Sign(_ball.position.x) == expectedSide;
+                    if (!receiverSide || !insideServiceBox || !diagonalBox)
+                    {
+                        if (_serveFaults == 0)
+                        {
+                            _serveFaults = 1;
+                            _ballLive = false;
+                            _serving = true;
+                            _status = "FAULT - SECOND SERVE";
+                            _serveTimer = 0.9f;
+                            Invoke(nameof(RetryServe), _serveTimer);
+                        }
+                        else AwardPoint("DOUBLE FAULT");
+                        return;
+                    }
+                    _isServe = false;
+                    _serveFaults = 0;
+                    _status = "RALLY";
+                }
+                else
+                {
+                    bool inCourt = Mathf.Abs(_ball.position.x) <= CourtHalfWidth && Mathf.Abs(_ball.position.z) <= Baseline;
+                    if (!inCourt) { AwardPoint("SHOT OUT"); return; }
                 }
                 if (_bounces >= 2)
                 {
@@ -392,6 +417,12 @@ namespace VirtuaTennis.UnityPort.Unity
             {
                 AwardPoint(_ball.position.z < 0 ? "CPU WINS RALLY" : "YOU WIN RALLY");
             }
+        }
+
+        private void RetryServe()
+        {
+            if (_gameOver || !_serving) return;
+            if (_playerServing) Serve(); else CpuServe();
         }
 
         private void Serve()
@@ -414,14 +445,18 @@ namespace VirtuaTennis.UnityPort.Unity
             _rallyHits = 0;
             _recoverAfterShot = false;
             _lastHitterWasPlayer = playerServer;
+            _isServe = true;
             Vector3 server = playerServer ? _player.position : _cpu.position;
             Vector3 start = server + new Vector3(playerServer ? 0.35f : -0.35f, 1.45f, playerServer ? 0.2f : -0.2f);
             _ball.position = start;
-            float side = server.x < 0 ? 1f : -1f;
+            int serveSide = ((_playerPoints + _cpuPoints) & 1) == 0 ? -1 : 1;
+            float targetX = serveSide * 2.25f;
+            float targetZ = playerServer ? 8.7f : -8.7f;
+            Vector3 serveDirection = new Vector3(targetX - start.x, 0f, targetZ - start.z).normalized;
             _ballSpin = 0f;
             _ballTopspin = 0f;
-            _ballVelocity = new Vector3(side * 1.5f, 8.3f, playerServer ? 16.2f : -16.2f);
-            _status = playerServer ? "YOUR SERVE" : "CPU SERVE";
+            _ballVelocity = serveDirection * 16.0f + Vector3.up * 8.6f;
+            _status = playerServer ? (_serveFaults == 0 ? "YOUR FIRST SERVE" : "YOUR SECOND SERVE") : (_serveFaults == 0 ? "CPU FIRST SERVE" : "CPU SECOND SERVE");
         }
 
         // Virtua Tennis-style controls: move into position, hold a shot button to
@@ -609,6 +644,8 @@ namespace VirtuaTennis.UnityPort.Unity
             _cpuServeTimer = _playerServing ? 0f : 0.85f;
             _recoverAfterShot = false;
             _lastHitterWasPlayer = true;
+            _isServe = false;
+            _serveFaults = 0;
             _bounces = 0;
             _player.position = new Vector3(0, 0.95f, -9.4f);
             _cpu.position = new Vector3(0, 0.95f, 9.4f);
@@ -625,6 +662,8 @@ namespace VirtuaTennis.UnityPort.Unity
             _playerPoints = _cpuPoints = _playerGames = _cpuGames = _playerSets = _cpuSets = 0;
             _playerServing = true;
             _tieBreak = false;
+            _serveFaults = 0;
+            _isServe = false;
             _cpuServeTimer = 0f;
             _gameOver = false;
             ResetPoint(true);
