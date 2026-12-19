@@ -272,18 +272,22 @@ namespace VirtuaTennis.UnityPort.Unity
             float speed = _playerSpeed;
             try { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) speed *= _sprintMultiplier; }
             catch (InvalidOperationException) { }
-            Vector3 desiredVelocity = input * speed;
+            float turnFactor = VirtuaTennis.UnityPort.Gameplay.PlayerMovementRules.TurnFactor(
+                _playerVelocity.x, _playerVelocity.z, input.x, input.z);
+            float directionFactor = VirtuaTennis.UnityPort.Gameplay.PlayerMovementRules.DirectionalSpeedFactor(input.x, input.z);
+            Vector3 desiredVelocity = input * speed * turnFactor * directionFactor;
             // Recover towards a neutral backcourt position after striking.
             // Any manual input takes priority over the recovery assist.
             if (input.sqrMagnitude < 0.01f && _recoverAfterShot && _ballLive && _ballVelocity.z > 1.0f)
             {
-                Vector3 home = new Vector3(Mathf.Clamp(-_ballVelocity.x * 0.12f, -1.4f, 1.4f), 0f, -9.4f);
+                Vector3 home = new Vector3(Mathf.Clamp(-_ballVelocity.x * 0.18f, -1.8f, 1.8f), 0f, -9.4f);
                 Vector3 toHome = home - _player.position;
                 toHome.y = 0f;
                 if (toHome.magnitude > 0.35f) desiredVelocity = toHome.normalized * speed * 0.62f;
                 else _recoverAfterShot = false;
             }
-            float response = input.sqrMagnitude > 0.01f ? 11.5f : 9.0f;
+            float response = VirtuaTennis.UnityPort.Gameplay.PlayerMovementRules.AccelerationResponse(
+                input.sqrMagnitude > 0.01f, turnFactor);
             _playerVelocity = Vector3.MoveTowards(_playerVelocity, desiredVelocity, response * dt);
             Vector3 p = _player.position + _playerVelocity * dt;
             p.x = Mathf.Clamp(p.x, -4.25f, 4.25f);
