@@ -316,6 +316,20 @@ static class Program
             "without either forcing flag, use the configured surface mode");
     }
 
+    private static void PlayerContactGatePreservesSourcePreconditions()
+    {
+        Check(PlayerContactGateRules.ShouldRunRacketHitCheck(1, 0x101, -1),
+            "racket check should run when all source gates pass");
+        Check(!PlayerContactGateRules.ShouldRunRacketHitCheck(0, 0x101, -1),
+            "inactive match must block racket check");
+        Check(!PlayerContactGateRules.ShouldRunRacketHitCheck(1, 0x100, -1),
+            "player state bit zero must be set");
+        Check(!PlayerContactGateRules.ShouldRunRacketHitCheck(1, 0x101, 0),
+            "contact state must be negative");
+        Check(!PlayerContactGateRules.ShouldRunRacketHitCheck(1, 0x001, -1),
+            "racket-contact eligibility bit must be set");
+    }
+
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new Exception(message);
