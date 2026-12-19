@@ -752,6 +752,13 @@ namespace VirtuaTennis.UnityPort.Unity
             _serveFaults = 0;
             _pendingShotType = 0;
             _pendingShotTimer = 0f;
+            // Do not carry a held/charged swing across a point boundary.
+            _chargingShot = 0;
+            _shotCharge = 0f;
+            _mobileChargingShot = 0;
+            _mobileShotCharge = 0f;
+            _swingTimer = 0f;
+            _cpuSwingTimer = 0f;
             _bounces = 0;
             _player.position = new Vector3(0, 0.95f, -9.4f);
             _cpu.position = new Vector3(0, 0.95f, 9.4f);
