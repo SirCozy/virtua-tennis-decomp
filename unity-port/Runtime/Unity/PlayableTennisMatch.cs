@@ -226,6 +226,18 @@ namespace VirtuaTennis.UnityPort.Unity
                 _player.forward = Vector3.Slerp(_player.forward, facing.normalized, dt * _playerTurnRate);
         }
 
+        private void LateUpdate()
+        {
+            if (_camera == null || _player == null) return;
+            float focusX = _ballLive ? Mathf.Lerp(_player.position.x, _ball.position.x, 0.42f) : _player.position.x * 0.22f;
+            float focusY = _ballLive ? Mathf.Clamp(_ball.position.y * 0.10f, 0f, 1.25f) : 0f;
+            Vector3 desired = new Vector3(Mathf.Clamp(focusX * 0.48f, -2.4f, 2.4f), 15.5f + focusY, -24.5f);
+            _camera.transform.position = Vector3.Lerp(_camera.transform.position, desired, Time.deltaTime * 2.8f);
+            Vector3 look = new Vector3(focusX * 0.25f, 0.7f + focusY * 0.55f, 0.8f);
+            _camera.transform.rotation = Quaternion.Slerp(_camera.transform.rotation,
+                Quaternion.LookRotation(look - _camera.transform.position), Time.deltaTime * 2.2f);
+        }
+
         private void UpdateSwingAnimation(float dt)
         {
             if (_swingTimer > 0f) _swingTimer = Mathf.Max(0f, _swingTimer - dt);
@@ -331,9 +343,14 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             if (_chargingShot != 0)
             {
-                bool held = (_chargingShot == 1 && Input.GetKey(KeyCode.J)) ||
-                            (_chargingShot == 2 && Input.GetKey(KeyCode.K)) ||
-                            (_chargingShot == 3 && Input.GetKey(KeyCode.L));
+                bool held = false;
+                try
+                {
+                    held = (_chargingShot == 1 && Input.GetKey(KeyCode.J)) ||
+                           (_chargingShot == 2 && Input.GetKey(KeyCode.K)) ||
+                           (_chargingShot == 3 && Input.GetKey(KeyCode.L));
+                }
+                catch (InvalidOperationException) { }
                 if (held) _shotCharge = Mathf.Min(1f, _shotCharge + dt * 0.9f);
                 else
                 {
