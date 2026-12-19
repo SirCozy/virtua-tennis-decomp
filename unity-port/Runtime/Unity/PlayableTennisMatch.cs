@@ -85,6 +85,10 @@ namespace VirtuaTennis.UnityPort.Unity
         private int _pendingShotType;
         private float _pendingShotCharge;
         private float _pendingShotTimer;
+        private bool _pointEnding;
+        private float _pointEndElapsed;
+        private float _pointAnnouncementTimer;
+        private const float PointAnnouncementDuration = 3.2f;
 
         private void Start()
         {
@@ -110,6 +114,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _hitCooldown = Mathf.Max(0, _hitCooldown - dt);
             ReadMovement(dt);
             UpdateSwingAnimation(dt);
+            if (_pointAnnouncementTimer > 0f) _pointAnnouncementTimer = Mathf.Max(0f, _pointAnnouncementTimer - dt);
             UpdateCpu(dt);
             UpdateBall(dt);
 
@@ -333,6 +338,7 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void UpdateCpu(float dt)
         {
+            if (_pointEnding) return;
             if (_cpuThink > 0f) _cpuThink = Mathf.Max(0f, _cpuThink - dt);
 
             // Recovery position when the CPU is not receiving a shot.
@@ -406,7 +412,7 @@ namespace VirtuaTennis.UnityPort.Unity
 
             // Racket contact is based on side, height, approach and spacing.
             // Requiring a previous player hit prevents double-hits by the CPU.
-            if (_ballLive && _lastHitterWasPlayer && _cpuThink <= 0f &&
+            if (!_pointEnding && _ballLive && _lastHitterWasPlayer && _cpuThink <= 0f &&
                 _ball.position.z > 0.25f &&
                 _ball.position.y >= 0.42f && _ball.position.y <= 2.85f)
             {
@@ -436,6 +442,26 @@ namespace VirtuaTennis.UnityPort.Unity
         private void UpdateBallStep(float dt)
         {
             if (!_ballLive) return;
+            if (_pointEnding)
+            {
+                _pointEndElapsed += dt;
+                _ballVelocity.y -= _gravity * dt;
+                _ball.position += _ballVelocity * dt;
+                bool outsideCamera = false;
+                if (_camera != null)
+                {
+                    Vector3 view = _camera.WorldToViewportPoint(_ball.position);
+                    outsideCamera = view.z <= 0f || view.x < -0.08f || view.x > 1.08f ||
+                                    view.y < -0.08f || view.y > 1.08f;
+                }
+                if ((_pointEndElapsed >= 0.85f && outsideCamera) || _pointEndElapsed >= 3.0f)
+                {
+                    _ballLive = false;
+                    _serveTimer = 0.35f;
+                    Invoke(nameof(PrepareNextPoint), _serveTimer);
+                }
+                return;
+            }
             // Lightweight spin model: topspin dips and kicks forward, while slice
             // bends laterally and loses horizontal speed through the bounce.
             Vector3 previousBallPosition = _ball.position;
@@ -637,13 +663,14 @@ namespace VirtuaTennis.UnityPort.Unity
             if (SafeKeyDown(KeyCode.J)) { _chargingShot = 1; _shotCharge = 0f; }
             else if (SafeKeyDown(KeyCode.K)) { _chargingShot = 2; _shotCharge = 0f; }
             else if (SafeKeyDown(KeyCode.L)) { _chargingShot = 3; _shotCharge = 0f; }
+            else if (SafeKeyDown(KeyCode.I)) { _chargingShot = 4; _shotCharge = 0f; }
         }
 
         private void TryPlayerHit(bool power) => TryPlayerHit(power ? 1 : 2, power ? 0.8f : 0.35f);
 
         private void TryPlayerHit(int shotType, float charge)
         {
-            if (!_ballLive || _lastHitterWasPlayer || _hitCooldown > 0f || _pendingShotTimer > 0f || _ball.position.z > 1.1f) return;
+            if (_pointEnding || !_ballLive || _lastHitterWasPlayer || _hitCooldown > 0f || _pendingShotTimer > 0f || _ball.position.z > 1.1f) return;
             Vector3 flatBall = new Vector3(_ball.position.x, 0f, _ball.position.z);
             Vector3 flatPlayer = new Vector3(_player.position.x, 0f, _player.position.z);
             if (Vector3.Distance(flatBall, flatPlayer) > 2.85f || _ball.position.y > 3.6f) return;
@@ -694,17 +721,18 @@ namespace VirtuaTennis.UnityPort.Unity
             _bounces = 0;
             _rallyHits++;
             float aim = Mathf.Clamp(_movementInputX * 2.1f + UnityEngine.Random.Range(-0.65f, 0.65f), -3.85f, 3.85f);
-            float depth = shotType == 3 ? 10.55f : 9.35f + _movementInputZ * 0.8f;
+            float depth = shotType == 4 ? 5.6f : shotType == 3 ? 10.55f : 9.35f + _movementInputZ * 0.8f;
             Vector3 target = new Vector3(aim, 0f, depth);
             float chargedPower = Mathf.Lerp(0.90f, 1.10f, charge);
             float contactPenalty = Mathf.Lerp(0.82f, 1.08f, timing);
-            float lift = shotType == 3 ? 10.8f : shotType == 2 ? 6.7f : 8.0f;
+            float lift = shotType == 4 ? 3.4f : shotType == 3 ? 10.8f : shotType == 2 ? 6.7f : 8.0f;
             _ballSpin = shotType == 2 ? Mathf.Sign(aim - _ball.position.x) * (2.4f + charge * 1.8f) : 0.12f;
-            _ballTopspin = shotType == 1 ? 4.2f + charge * 3.0f : shotType == 2 ? 0.35f : 0f;
+            _ballTopspin = shotType == 4 ? 2.8f : shotType == 1 ? 4.2f + charge * 3.0f : shotType == 2 ? 0.35f : 0f;
             LaunchBallAt(target, lift, chargedPower * contactPenalty);
             if (shotType == 1) _status = "TOPSPIN";
             else if (shotType == 2) _status = "SLICE";
-            else _status = "LOB";
+            else if (shotType == 3) _status = "LOB";
+            else _status = "DROP SHOT";
             _swingTimer = 0.22f;
         }
 
@@ -747,14 +775,16 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void AwardPoint(string reason)
         {
-            _ballLive = false;
+            if (_pointEnding) return;
+            _pointEnding = true;
+            _pointEndElapsed = 0f;
+            _pointAnnouncementTimer = PointAnnouncementDuration;
             bool playerWon = TennisScoringRules.IsPlayerPointWinner(reason, _lastHitterWasPlayer);
             if (playerWon) _playerPoints++; else _cpuPoints++;
             _serveFromDeuceCourt = !_serveFromDeuceCourt;
             _lastPoint = reason;
             _status = reason;
-            _serveTimer = 1.25f;
-            Invoke(nameof(PrepareNextPoint), _serveTimer);
+            _serveTimer = 0f;
         }
 
         private void PrepareNextPoint()
@@ -833,6 +863,8 @@ namespace VirtuaTennis.UnityPort.Unity
         private void ResetPoint(bool first)
         {
             _ballLive = false;
+            _pointEnding = false;
+            _pointEndElapsed = 0f;
             _serving = true;
             _cpuServeTimer = _playerServing ? 0f : 0.85f;
             _recoverAfterShot = false;
@@ -890,7 +922,19 @@ namespace VirtuaTennis.UnityPort.Unity
                 "   YOU  " + youPoints + " (" + _playerGames + ")" +
                 "     CPU  " + cpuPoints + " (" + _cpuGames + ")";
             GUI.Label(new Rect(18, 48, Mathf.Min(Screen.width - 36f, 620f), 28), scoreLine, _scoreStyle);
-            GUI.Label(new Rect(18, 80, 360, 25), _status + "  |  " + serverMark, _scoreStyle);
+            GUI.Label(new Rect(18, 80, 460, 30), _status + "  |  " + serverMark, _scoreStyle);
+            if (_pointAnnouncementTimer > 0f)
+            {
+                GUIStyle announcement = new GUIStyle(GUI.skin.box)
+                {
+                    fontSize = compactAnnouncementFont(),
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    normal = { textColor = Color.white }
+                };
+                float bannerWidth = Mathf.Min(Screen.width - 36f, 440f);
+                GUI.Box(new Rect((Screen.width - bannerWidth) * 0.5f, Screen.height * 0.24f, bannerWidth, 66f), _lastPoint, announcement);
+            }
             if (_chargingShot != 0)
                 GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_shotCharge * 100f) + "%", _scoreStyle);
             else if (_mobileChargingShot != 0)
@@ -898,7 +942,7 @@ namespace VirtuaTennis.UnityPort.Unity
             bool compactControls = Screen.width < 760;
             GUI.Label(new Rect(18, Screen.height - 28, compactControls ? Screen.width - 36 : 720, 22),
                 compactControls ? "MOVE  •  HOLD SHOT TO CHARGE  •  RELEASE TO HIT" :
-                "MOVE: WASD / ARROWS   SHIFT: SPRINT   HOLD J: TOPSPIN   HOLD K: SLICE   HOLD L: LOB   SPACE: SERVE   C: CAMERA", _hintStyle);
+                "MOVE: WASD / ARROWS   SHIFT: SPRINT   HOLD J: TOPSPIN   K: SLICE   L: LOB   I: DROP SHOT   SPACE: SERVE   C: CAMERA", _hintStyle);
 
             float bw = compactControls ? Mathf.Clamp(Screen.width * 0.24f, 76f, 104f) : Mathf.Clamp(Screen.width * 0.17f, 112f, 160f);
             float bh = compactControls ? 42f : 48f;
@@ -912,9 +956,13 @@ namespace VirtuaTennis.UnityPort.Unity
             Rect lobRect = compactControls
                 ? new Rect(Screen.width - bw - 14f, Screen.height - 94f, bw, bh)
                 : new Rect(Screen.width - bw - 18f, y, bw, bh);
+            Rect dropRect = compactControls
+                ? new Rect(Screen.width - bw * 2f - 26f, Screen.height - 190f, bw, bh)
+                : new Rect(Screen.width - bw * 4f - 66f, y, bw, bh);
             if (GUI.RepeatButton(topSpinRect, "TOPSPIN", _buttonStyle)) BeginMobileCharge(1);
             if (GUI.RepeatButton(sliceRect, "SLICE", _buttonStyle)) BeginMobileCharge(2);
             if (GUI.RepeatButton(lobRect, "LOB", _buttonStyle)) BeginMobileCharge(3);
+            if (GUI.RepeatButton(dropRect, "DROP", _buttonStyle)) BeginMobileCharge(4);
             if (_mobileChargingShot != 0 && Event.current.type == EventType.MouseUp)
             {
                 TryPlayerHit(_mobileChargingShot, _mobileShotCharge);
@@ -942,6 +990,8 @@ namespace VirtuaTennis.UnityPort.Unity
                 _mobileShotCharge = 0f;
             }
         }
+
+        private static int compactAnnouncementFont() => Screen.width < 760 ? 18 : 24;
 
         private static bool SafeKeyDown(KeyCode key)
         {
