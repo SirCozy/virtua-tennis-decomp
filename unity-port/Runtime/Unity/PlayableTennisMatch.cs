@@ -482,7 +482,7 @@ namespace VirtuaTennis.UnityPort.Unity
             Vector3 server = serverTransform.position;
             Vector3 start = server + new Vector3(playerServer ? 0.35f : -0.35f, 1.45f, playerServer ? 0.2f : -0.2f);
             _ball.position = start;
-            int courtSide = ((_playerPoints + _cpuPoints) & 1) == 0 ? -1 : 1;
+            int courtSide = _serveFromDeuceCourt ? -1 : 1;
             // The receiver is facing the opposite direction, so the world-space
             // diagonal reverses when the server changes ends.
             int targetSide = playerServer ? courtSide : -courtSide;
