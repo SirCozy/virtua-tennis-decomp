@@ -417,6 +417,20 @@ namespace VirtuaTennis.UnityPort.Unity
         private void UpdateBall(float dt)
         {
             if (!_ballLive) return;
+
+            // Integrate the ball in small physics steps. The match update is
+            // frame-rate dependent, but collision decisions should not be.
+            // This reduces missed net and ground contacts on fast shots.
+            const float maxStep = 1f / 120f;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(dt / maxStep));
+            float stepDt = dt / steps;
+            for (int i = 0; i < steps && _ballLive; i++)
+                UpdateBallStep(stepDt);
+        }
+
+        private void UpdateBallStep(float dt)
+        {
+            if (!_ballLive) return;
             // Lightweight spin model: topspin dips and kicks forward, while slice
             // bends laterally and loses horizontal speed through the bounce.
             Vector3 previousBallPosition = _ball.position;
