@@ -648,8 +648,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 {
                     held = (_chargingShot == 1 && Input.GetKey(KeyCode.J)) ||
                            (_chargingShot == 2 && Input.GetKey(KeyCode.K)) ||
-                           (_chargingShot == 3 && Input.GetKey(KeyCode.L)) ||
-                           (_chargingShot == 4 && Input.GetKey(KeyCode.I));
+                           (_chargingShot == 3 && Input.GetKey(KeyCode.L));
                 }
                 catch (InvalidOperationException) { }
                 if (held) _shotCharge = Mathf.Min(1f, _shotCharge + dt * 0.9f);
@@ -662,9 +661,8 @@ namespace VirtuaTennis.UnityPort.Unity
                 return;
             }
             if (SafeKeyDown(KeyCode.J)) { _chargingShot = 1; _shotCharge = 0f; }
-            else if (SafeKeyDown(KeyCode.K)) { _chargingShot = 2; _shotCharge = 0f; }
+            else if (SafeKeyDown(KeyCode.K)) { _chargingShot = _movementInputZ > 0.55f ? 4 : 2; _shotCharge = 0f; }
             else if (SafeKeyDown(KeyCode.L)) { _chargingShot = 3; _shotCharge = 0f; }
-            else if (SafeKeyDown(KeyCode.I)) { _chargingShot = 4; _shotCharge = 0f; }
         }
 
         private void TryPlayerHit(bool power) => TryPlayerHit(power ? 1 : 2, power ? 0.8f : 0.35f);
@@ -723,14 +721,14 @@ namespace VirtuaTennis.UnityPort.Unity
             _bounces = 0;
             _rallyHits++;
             float aim = Mathf.Clamp(_movementInputX * 2.1f + UnityEngine.Random.Range(-0.65f, 0.65f), -3.85f, 3.85f);
-            float depth = shotType == 4 ? 5.6f : shotType == 3 ? 10.55f : 9.35f + _movementInputZ * 0.8f;
+            float depth = shotType == 4 ? 3.8f : shotType == 3 ? 10.55f : 9.35f + _movementInputZ * 0.8f;
             Vector3 target = new Vector3(aim, 0f, depth);
             float chargedPower = Mathf.Lerp(0.90f, 1.10f, charge);
             float contactPenalty = Mathf.Lerp(0.82f, 1.08f, timing);
-            float lift = shotType == 4 ? 3.4f : shotType == 3 ? 10.8f : shotType == 2 ? 6.7f : 8.0f;
+            float lift = shotType == 4 ? 4.2f : shotType == 3 ? 10.8f : shotType == 2 ? 6.7f : 8.0f;
             _ballSpin = shotType == 2 ? Mathf.Sign(aim - _ball.position.x) * (2.4f + charge * 1.8f) : 0.12f;
             _ballTopspin = shotType == 4 ? 2.8f : shotType == 1 ? 4.2f + charge * 3.0f : shotType == 2 ? 0.35f : 0f;
-            LaunchBallAt(target, lift, chargedPower * contactPenalty);
+            LaunchBallAt(target, lift, shotType == 4 ? chargedPower * contactPenalty * 0.72f : chargedPower * contactPenalty);
             if (shotType == 1) _status = "TOPSPIN";
             else if (shotType == 2) _status = "SLICE";
             else if (shotType == 3) _status = "LOB";
@@ -944,8 +942,8 @@ namespace VirtuaTennis.UnityPort.Unity
                 GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_mobileShotCharge * 100f) + "%", _scoreStyle);
             bool compactControls = Screen.width < 760;
             GUI.Label(new Rect(18, Screen.height - 28, compactControls ? Screen.width - 36 : 720, 22),
-                compactControls ? "MOVE  •  HOLD SHOT TO CHARGE  •  RELEASE TO HIT" :
-                "MOVE: WASD / ARROWS   SHIFT: SPRINT   HOLD J: TOPSPIN   K: SLICE   L: LOB   I: DROP SHOT   SPACE: SERVE   C: CAMERA", _hintStyle);
+                compactControls ? "MOVE  •  SLICE + FORWARD TO DROP  •  RELEASE TO HIT" :
+                "MOVE: WASD / ARROWS   SHIFT: SPRINT   J: TOPSPIN   K: SLICE (W + K: DROP)   L: LOB   SPACE: SERVE   C: CAMERA", _hintStyle);
 
             float bw = compactControls ? Mathf.Clamp(Screen.width * 0.24f, 76f, 104f) : Mathf.Clamp(Screen.width * 0.17f, 112f, 160f);
             float bh = compactControls ? 42f : 48f;
@@ -959,13 +957,9 @@ namespace VirtuaTennis.UnityPort.Unity
             Rect lobRect = compactControls
                 ? new Rect(Screen.width - bw - 14f, Screen.height - 94f, bw, bh)
                 : new Rect(Screen.width - bw - 18f, y, bw, bh);
-            Rect dropRect = compactControls
-                ? new Rect(Screen.width - bw * 2f - 26f, Screen.height - 190f, bw, bh)
-                : new Rect(Screen.width - bw * 4f - 66f, y, bw, bh);
             if (GUI.RepeatButton(topSpinRect, "TOPSPIN", _buttonStyle)) BeginMobileCharge(1);
             if (GUI.RepeatButton(sliceRect, "SLICE", _buttonStyle)) BeginMobileCharge(2);
             if (GUI.RepeatButton(lobRect, "LOB", _buttonStyle)) BeginMobileCharge(3);
-            if (GUI.RepeatButton(dropRect, "DROP", _buttonStyle)) BeginMobileCharge(4);
             if (_mobileChargingShot != 0 && Event.current.type == EventType.MouseUp)
             {
                 TryPlayerHit(_mobileChargingShot, _mobileShotCharge);
