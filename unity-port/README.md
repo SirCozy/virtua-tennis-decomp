@@ -46,8 +46,10 @@ See [Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.md](Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.m
 
 ### Playable prototype
 - Self-bootstrapping 3D exhibition court, net, player/CPU characters, ball, camera, lighting, scoreboard, and match flow.
-- Player movement with keyboard and on-screen directional controls; forehand, power shot, and serve buttons.
-- CPU positioning and automatic returns, ball flight/bounces, point/game/set progression, and match restart.
+- Player movement with inertia, sprint, automatic post-shot recovery, keyboard and touch directional controls.
+- Hold-and-release topspin, slice, and lob controls on keyboard and touch UI; charge strength affects shot power.
+- Arcade spin/bounce response, CPU open-court targeting and racket swing animation.
+- Alternating player/CPU service games, point/game/set progression, deuce/advantage display, and match restart.
 - Prototype is an arcade implementation, not yet a source-faithful integration of the reconstructed Virtua Tennis gameplay.
 
 ### Not yet complete
@@ -56,6 +58,6 @@ See [Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.md](Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.m
 - Exact caller argument/base relationship for the ball record.
 - Unity adapters for `netHitBall`, `lineJudgeCall`, and `seFootSlide`.
 - Deterministic parity fixtures covering all source branches.
-- Player movement, CPU planning, racket contact, service, scoring, and match orchestration.
+- Source-faithful ports of `playerMoveToTarget`, `cpuChasePlan`, `racketHitCheck`, and the complete match orchestration. The playable prototype currently approximates these behaviours independently.
 
-The current C# is a first gameplay subsystem port, not a complete conversion of all 614 C source units and not yet a playable match. The standalone validation harness is an early compile/smoke-test gate; passing it does not establish source parity or Unity Play Mode correctness.
+The deterministic C# core is a first gameplay subsystem port, while the self-bootstrapping Unity exhibition is an early playable prototype. Neither is a complete conversion of all 614 C source units. The standalone validation harness is an early compile/smoke-test gate; passing it does not establish source parity or Unity Play Mode correctness.
