@@ -473,19 +473,19 @@ namespace VirtuaTennis.UnityPort.Unity
             _lastHitterWasPlayer = playerServer;
             _recoverAfterShot = playerServer;
             _isServe = true;
-            // The server must start behind the baseline, not inside the court.
+            int courtSide = _serveFromDeuceCourt ? -1 : 1;
+            // The receiver faces the opposite direction, so the world-space
+            // diagonal reverses when the server changes ends.
+            int targetSide = playerServer ? courtSide : -courtSide;
+            // Stand behind the baseline on the correct half of the court.
             Transform serverTransform = playerServer ? _player : _cpu;
             serverTransform.position = new Vector3(
-                Mathf.Clamp(serverTransform.position.x, -2.5f, 2.5f),
+                -targetSide * 2.4f,
                 0.95f,
                 playerServer ? -12.6f : 12.6f);
             Vector3 server = serverTransform.position;
             Vector3 start = server + new Vector3(playerServer ? 0.35f : -0.35f, 1.45f, playerServer ? 0.2f : -0.2f);
             _ball.position = start;
-            int courtSide = _serveFromDeuceCourt ? -1 : 1;
-            // The receiver is facing the opposite direction, so the world-space
-            // diagonal reverses when the server changes ends.
-            int targetSide = playerServer ? courtSide : -courtSide;
             float targetX = targetSide * 2.25f;
             float targetZ = playerServer ? 8.7f : -8.7f;
             Vector3 serveDirection = new Vector3(targetX - start.x, 0f, targetZ - start.z).normalized;
