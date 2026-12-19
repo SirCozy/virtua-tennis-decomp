@@ -70,6 +70,10 @@ namespace VirtuaTennis.UnityPort.Unity
         private string _lastPoint = "";
         private GUIStyle _titleStyle, _scoreStyle, _buttonStyle, _hintStyle;
         private Vector2 _touchMove;
+        private int _movementFingerId = -1;
+        private Vector2 _joystickOrigin;
+        private Vector2 _joystickCurrent;
+        private float _dropGestureTimer;
         private int _chargingShot;
         private float _shotCharge;
         private float _swingTimer;
@@ -116,6 +120,7 @@ namespace VirtuaTennis.UnityPort.Unity
 
             float dt = Mathf.Min(Time.deltaTime, 0.04f);
             _hitCooldown = Mathf.Max(0, _hitCooldown - dt);
+            ReadMobileTouchInput(dt);
             ReadMovement(dt);
             UpdateSwingAnimation(dt);
             if (_pointAnnouncementTimer > 0f) _pointAnnouncementTimer = Mathf.Max(0f, _pointAnnouncementTimer - dt);
@@ -960,6 +965,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 _buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 17, fontStyle = FontStyle.Bold };
                 _hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, normal = { textColor = new Color(0.85f, 0.9f, 0.92f) } };
             }
+
             GUI.Label(new Rect(18, 12, 360, 34), "E-TENNIS  |  EXHIBITION", _titleStyle);
             string youPoints = _tieBreak ? _playerPoints.ToString() : PointName(_playerPoints, _cpuPoints);
             string cpuPoints = _tieBreak ? _cpuPoints.ToString() : PointName(_cpuPoints, _playerPoints);
@@ -969,6 +975,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 "     CPU  " + cpuPoints + " (" + _cpuGames + ")";
             GUI.Label(new Rect(18, 48, Mathf.Min(Screen.width - 36f, 620f), 28), scoreLine, _scoreStyle);
             GUI.Label(new Rect(18, 80, 460, 30), _status + "  |  " + serverMark, _scoreStyle);
+
             if (_pointAnnouncementTimer > 0f)
             {
                 GUIStyle announcement = new GUIStyle(GUI.skin.box)
@@ -981,6 +988,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 float bannerWidth = Mathf.Min(Screen.width - 36f, 440f);
                 GUI.Box(new Rect((Screen.width - bannerWidth) * 0.5f, Screen.height * 0.24f, bannerWidth, 66f), _lastPoint, announcement);
             }
+
             if (_chargingShot != 0 || _mobileChargingShot != 0)
             {
                 float visibleCharge = _chargingShot != 0 ? _shotCharge : _mobileShotCharge;
@@ -989,44 +997,159 @@ namespace VirtuaTennis.UnityPort.Unity
                     : "SHOT ARMED  |  MOVE INTO POSITION";
                 GUI.Label(new Rect(18, 108, Mathf.Min(Screen.width - 36f, 520f), 24), chargeLabel, _scoreStyle);
             }
-            bool compactControls = Screen.width < 760;
-            GUI.Label(new Rect(18, Screen.height - 28, compactControls ? Screen.width - 36 : 720, 22),
-                compactControls ? "MOVE  •  TAP SHOT TO ARM  •  SLICE + FORWARD: DROP" :
-                "MOVE: WASD / ARROWS   SHIFT: SPRINT   TAP J: TOPSPIN   TAP K: SLICE (W + K: DROP)   TAP L: LOB   SPACE: SERVE   C: CAMERA", _hintStyle);
 
-            float bw = compactControls ? Mathf.Clamp(Screen.width * 0.24f, 76f, 104f) : Mathf.Clamp(Screen.width * 0.17f, 112f, 160f);
-            float bh = compactControls ? 42f : 48f;
-            float y = Screen.height - bh - 52f;
-            Rect topSpinRect = compactControls
-                ? new Rect(Screen.width - bw - 14f, Screen.height - 190f, bw, bh)
-                : new Rect(Screen.width - bw * 3f - 42f, y, bw, bh);
-            Rect sliceRect = compactControls
-                ? new Rect(Screen.width - bw - 14f, Screen.height - 142f, bw, bh)
-                : new Rect(Screen.width - bw * 2f - 30f, y, bw, bh);
-            Rect lobRect = compactControls
-                ? new Rect(Screen.width - bw - 14f, Screen.height - 94f, bw, bh)
-                : new Rect(Screen.width - bw - 18f, y, bw, bh);
-            if (GUI.Button(topSpinRect, "TOPSPIN", _buttonStyle)) BeginMobileCharge(1);
-            if (GUI.Button(sliceRect, "SLICE", _buttonStyle)) BeginMobileCharge(2);
-            if (GUI.Button(lobRect, "LOB", _buttonStyle)) BeginMobileCharge(3);
-            if (_serving && _playerServing && GUI.Button(
-                new Rect(Screen.width - bw - 14f, compactControls ? Screen.height - 238f : y - 58f, bw, bh), "SERVE", _buttonStyle)) Serve();
-            if (GUI.Button(new Rect(Screen.width - bw - 14f, 14f, bw, 40f), "CAMERA", _buttonStyle)) CycleCamera();
-            _touchMove = Vector2.zero;
-            float padX = 18f, pad = compactControls ? 44f : 48f;
-            float padY = Screen.height - (compactControls ? 150f : 178f);
-            if (GUI.RepeatButton(new Rect(padX + pad, padY, pad, pad), "↑", _buttonStyle)) _touchMove.y += 1f;
-            if (GUI.RepeatButton(new Rect(padX + pad, padY + pad, pad, pad), "↓", _buttonStyle)) _touchMove.y -= 1f;
-            if (GUI.RepeatButton(new Rect(padX, padY + pad, pad, pad), "←", _buttonStyle)) _touchMove.x -= 1f;
-            if (GUI.RepeatButton(new Rect(padX + pad * 2f, padY + pad, pad, pad), "→", _buttonStyle)) _touchMove.x += 1f;
-            if (_gameOver && GUI.Button(new Rect(Screen.width * 0.5f - 90, Screen.height * 0.5f, 180, 52), "PLAY AGAIN", _buttonStyle)) ResetMatch();
+            bool compactControls = Screen.width < 760;
+            if (Application.isMobilePlatform)
+            {
+                GUI.Label(new Rect(18, Screen.height - 28, Screen.width - 36, 22),
+                    "JOYSTICK TO MOVE  •  TAP SHOT  •  DOWN-SWIPE + SLICE: DROP", _hintStyle);
+                DrawMobileControls();
+            }
+            else
+            {
+                GUI.Label(new Rect(18, Screen.height - 28, compactControls ? Screen.width - 36 : 720, 22),
+                    compactControls ? "MOVE  •  TAP SHOT TO ARM  •  W + K: DROP" :
+                    "MOVE: WASD / ARROWS   SHIFT: SPRINT   TAP J: TOPSPIN   TAP K: SLICE (W + K: DROP)   TAP L: LOB   SPACE: SERVE   C: CAMERA", _hintStyle);
+
+                float bw = compactControls ? Mathf.Clamp(Screen.width * 0.24f, 76f, 104f) : Mathf.Clamp(Screen.width * 0.17f, 112f, 160f);
+                float bh = compactControls ? 42f : 48f;
+                float y = Screen.height - bh - 52f;
+                Rect topSpinRect = compactControls
+                    ? new Rect(Screen.width - bw - 14f, Screen.height - 190f, bw, bh)
+                    : new Rect(Screen.width - bw * 3f - 42f, y, bw, bh);
+                Rect sliceRect = compactControls
+                    ? new Rect(Screen.width - bw - 14f, Screen.height - 142f, bw, bh)
+                    : new Rect(Screen.width - bw * 2f - 30f, y, bw, bh);
+                Rect lobRect = compactControls
+                    ? new Rect(Screen.width - bw - 14f, Screen.height - 94f, bw, bh)
+                    : new Rect(Screen.width - bw - 18f, y, bw, bh);
+                if (GUI.Button(topSpinRect, "TOPSPIN", _buttonStyle)) BeginMobileCharge(1);
+                if (GUI.Button(sliceRect, "SLICE", _buttonStyle)) BeginMobileCharge(2);
+                if (GUI.Button(lobRect, "LOB", _buttonStyle)) BeginMobileCharge(3);
+                if (_serving && _playerServing && GUI.Button(
+                    new Rect(Screen.width - bw - 14f, compactControls ? Screen.height - 238f : y - 58f, bw, bh), "SERVE", _buttonStyle)) Serve();
+                if (GUI.Button(new Rect(Screen.width - bw - 14f, 14f, bw, 40f), "CAMERA", _buttonStyle)) CycleCamera();
+
+                _touchMove = Vector2.zero;
+                float padX = 18f, pad = compactControls ? 44f : 48f;
+                float padY = Screen.height - (compactControls ? 150f : 178f);
+                if (GUI.RepeatButton(new Rect(padX + pad, padY, pad, pad), "↑", _buttonStyle)) _touchMove.y += 1f;
+                if (GUI.RepeatButton(new Rect(padX + pad, padY + pad, pad, pad), "↓", _buttonStyle)) _touchMove.y -= 1f;
+                if (GUI.RepeatButton(new Rect(padX, padY + pad, pad, pad), "←", _buttonStyle)) _touchMove.x -= 1f;
+                if (GUI.RepeatButton(new Rect(padX + pad * 2f, padY + pad, pad, pad), "→", _buttonStyle)) _touchMove.x += 1f;
+            }
+
+            if (_gameOver && GUI.Button(new Rect(Screen.width * 0.5f - 90, Screen.height * 0.5f, 180, 52), "PLAY AGAIN", _buttonStyle))
+                ResetMatch();
+        }
+
+        private void GetMobileControlRects(out Rect topSpin, out Rect slice, out Rect lob, out Rect serve, out Rect camera)
+        {
+            Rect safe = Screen.safeArea;
+            float safeTop = Screen.height - safe.yMax;
+            float safeBottom = Screen.height - safe.yMin;
+            float safeRight = safe.xMax;
+            float bw = Mathf.Clamp(safe.width * 0.19f, 104f, 154f);
+            float bh = Mathf.Clamp(safe.height * 0.105f, 48f, 64f);
+            float right = safeRight - 18f;
+            float gap = 10f;
+            float bottom = safeBottom + 48f;
+            topSpin = new Rect(right - bw, bottom - (bh + gap) * 2f, bw, bh);
+            slice = new Rect(right - bw, bottom - (bh + gap), bw, bh);
+            lob = new Rect(right - bw, bottom, bw, bh);
+            serve = new Rect(right - bw, bottom - (bh + gap) * 3f, bw, bh);
+            camera = new Rect(right - bw, safeTop + 14f, bw, 42f);
+        }
+
+        private Vector2 ScreenToGui(Vector2 screenPosition)
+        {
+            return new Vector2(screenPosition.x, Screen.height - screenPosition.y);
+        }
+
+        private void ReadMobileTouchInput(float dt)
+        {
+            if (!Application.isMobilePlatform) return;
+            if (_dropGestureTimer > 0f) _dropGestureTimer = Mathf.Max(0f, _dropGestureTimer - dt);
+
+            try
+            {
+                GetMobileControlRects(out Rect topSpin, out Rect slice, out Rect lob, out Rect serve, out Rect camera);
+                for (int i = 0; i < Input.touchCount; i++)
+                {
+                    Touch touch = Input.GetTouch(i);
+                    Vector2 guiPosition = ScreenToGui(touch.position);
+
+                    if (touch.phase == TouchPhase.Began)
+                    {
+                        if (topSpin.Contains(guiPosition)) BeginMobileCharge(1);
+                        else if (slice.Contains(guiPosition)) BeginMobileCharge(2);
+                        else if (lob.Contains(guiPosition)) BeginMobileCharge(3);
+                        else if (_serving && _playerServing && serve.Contains(guiPosition)) Serve();
+                        else if (camera.Contains(guiPosition)) CycleCamera();
+                        else if (_movementFingerId == -1 &&
+                                 touch.position.x <= Screen.safeArea.xMin + Screen.safeArea.width * 0.48f &&
+                                 touch.position.y <= Screen.safeArea.yMin + Screen.safeArea.height * 0.68f)
+                        {
+                            _movementFingerId = touch.fingerId;
+                            _joystickOrigin = touch.position;
+                            _joystickCurrent = touch.position;
+                            _touchMove = Vector2.zero;
+                        }
+                    }
+                    else if (touch.fingerId == _movementFingerId &&
+                             (touch.phase == TouchPhase.Moved || touch.phase == TouchPhase.Stationary))
+                    {
+                        _joystickCurrent = touch.position;
+                        float radius = Mathf.Max(54f, Screen.width * 0.075f);
+                        Vector2 delta = (_joystickCurrent - _joystickOrigin) / radius;
+                        _touchMove = Vector2.ClampMagnitude(delta, 1f);
+                    }
+                    else if (touch.fingerId == _movementFingerId &&
+                             (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled))
+                    {
+                        Vector2 delta = touch.position - _joystickOrigin;
+                        float radius = Mathf.Max(54f, Screen.width * 0.075f);
+                        if (delta.y < -radius * 0.72f && Mathf.Abs(delta.x) < radius * 1.15f)
+                            _dropGestureTimer = 0.75f;
+                        _movementFingerId = -1;
+                        _touchMove = Vector2.zero;
+                    }
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // The project is configured for Both input backends; keep the
+                // match playable if a platform disables the legacy touch API.
+            }
+        }
+
+        private void DrawMobileControls()
+        {
+            GetMobileControlRects(out Rect topSpin, out Rect slice, out Rect lob, out Rect serve, out Rect camera);
+            GUI.Box(topSpin, "TOPSPIN", _buttonStyle);
+            GUI.Box(slice, "SLICE", _buttonStyle);
+            GUI.Box(lob, "LOB", _buttonStyle);
+            if (_serving && _playerServing) GUI.Box(serve, "SERVE", _buttonStyle);
+            GUI.Box(camera, "CAMERA", _buttonStyle);
+
+            Rect safe = Screen.safeArea;
+            Vector2 anchor = new Vector2(safe.xMin + safe.width * 0.18f, safe.yMin + safe.height * 0.19f);
+            Vector2 centre = _movementFingerId >= 0 ? _joystickOrigin : anchor;
+            Vector2 thumb = _movementFingerId >= 0 ? _joystickCurrent : anchor;
+            float radius = Mathf.Max(54f, Screen.width * 0.075f);
+            Rect baseRect = new Rect(centre.x - radius, Screen.height - centre.y - radius, radius * 2f, radius * 2f);
+            Rect thumbRect = new Rect(thumb.x - radius * 0.34f, Screen.height - thumb.y - radius * 0.34f, radius * 0.68f, radius * 0.68f);
+            GUI.Box(baseRect, "MOVE");
+            GUI.Box(thumbRect, "");
         }
 
         private void BeginMobileCharge(int shotType)
         {
             if (_mobileChargingShot == 0)
             {
-                _mobileChargingShot = shotType == 2 && _movementInputZ > 0.55f ? 4 : shotType;
+                bool deliberateDrop = shotType == 2 && _dropGestureTimer > 0f;
+                _mobileChargingShot = deliberateDrop ? 4 : shotType;
+                if (deliberateDrop) _dropGestureTimer = 0f;
                 _mobileShotCharge = 0f;
             }
         }
