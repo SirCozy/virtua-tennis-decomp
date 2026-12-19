@@ -138,7 +138,13 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private Material Mat(Color color)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            // The repository can be opened directly as a minimal Unity project
+            // before a URP pipeline asset is assigned. Select a shader compatible
+            // with the active render pipeline so the first-run scene is not pink.
+            var shader = GraphicsSettings.currentRenderPipeline != null
+                ? Shader.Find("Universal Render Pipeline/Lit")
+                : Shader.Find("Standard");
+            if (shader == null) shader = Shader.Find("Standard");
             var material = new Material(shader);
             material.color = color;
             _ownedMaterials.Add(material);
