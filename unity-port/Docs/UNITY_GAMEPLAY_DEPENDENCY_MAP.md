@@ -124,3 +124,30 @@ Do not port the remaining menu, career, replay, Dreamcast SDK, renderer, storage
 This should be split in Unity into a source-derived reach-target/pose calculation and an Animator/rig adapter. Do not copy the Dreamcast matrix stack into the gameplay core, and do not mistake this function for `racketHitCheck`. Its reach table and motion data still need to be decoded before a parity claim is possible.
 
 `cpuSglMove` is declared in `src/gen_sw.c` but its implementation is not in that file. Its movement decision body and the `cpuReachPoint` helper remain unresolved; no replacement algorithm has been added.
+
+
+### CPU movement and interception source located
+
+The earlier declaration-only search is resolved. The implementations are present in generated source batches:
+
+- `cpuSglMove`: `src/gen_kp.c`, address `0x8C03D06C`.
+- `cpuReachPoint`: `src/gen_mc.c`, helper implementation used by `cpuChasePlan`.
+- Directed test fixtures: `tests/gen_kp/cpuSglMove.json` and `tests/gen_mc/cpuReachPoint.json`.
+
+Source-derived observations from `cpuSglMove`:
+
+- It begins with CPU/player state and per-player CPU data, not a ball-landing coordinate alone.
+- It reads the CPU record selected through player offset `0xB5C`, using a per-player record stride of `0x160` from `0x8C2FC69C`.
+- It reads player state flags at `0xB60`, ball/player position fields including `0xAE8`, `0xAF0`, `0xB00`, `0xB9C`, and CPU decision fields in the selected CPU record.
+- It updates CPU-record flags/target data and contains separate X- and Z-axis movement/decision branches. Its thresholds include source constants 24, 15, 8, 5, and 0.1; these are not to be replaced with generic Unity tuning values.
+- It returns a float result. Its caller and surrounding state transitions must be mapped before deciding how that return value drives Unity movement.
+
+Source-derived observations from `cpuReachPoint`:
+
+- It consumes player identity, an output target position, a reach factor, and a candidate point.
+- It uses player state, player identity, current movement/ball direction and the selected player profile.
+- It samples an original direction/profile table at `0x8C181540`, with interpolation between adjacent entries and up to eight directional samples.
+- It writes candidate reach positions into the supplied output array; the function's return value is a movement/reach scalar, not simply a boolean.
+- It depends on the original sine/cosine and profile data. Those tables must be decoded/imported for faithful parity.
+
+The CPU chase path is therefore now better bounded: `cpuSglMove` generates movement intent/state, `cpuChasePlan` compares multiple reachable candidate points and court/fan constraints, and `cpuReachPoint` generates directional reach candidates. These three stages must remain separate in the Unity port. The current prototype's landing-point pursuit remains a placeholder until the source tables, helper semantics, and caller ordering are ported and tested.
