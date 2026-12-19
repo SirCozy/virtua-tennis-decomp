@@ -672,6 +672,9 @@ namespace VirtuaTennis.UnityPort.Unity
         private void AdvanceAutoShotCharge(ref int shotType, ref float charge, ref float aimX, float dt)
         {
             if (shotType == 0) return;
+            // Keep an armed shot queued through the previous swing's recovery
+            // and contact cooldown instead of consuming it before it can start.
+            if (_playerSwing.IsActive || _hitCooldown > 0f || _pendingShotTimer > 0f) return;
             if (Mathf.Abs(_movementInputX) > 0.18f) aimX = _movementInputX;
             else if (shotType != 4) aimX = 0f;
             _shotReadiness = CalculateShotReadiness();
@@ -750,6 +753,7 @@ namespace VirtuaTennis.UnityPort.Unity
             if (_pointEnding)
             {
                 _pendingShotTimer = 0f;
+                _pendingShotType = 0;
                 _pendingShotAimX = 0f;
                 return;
             }
