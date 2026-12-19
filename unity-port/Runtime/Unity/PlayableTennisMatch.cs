@@ -27,6 +27,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private const float Baseline = 11.885f;
         private const float NetHeight = 0.92f;
 
+        private Transform _generatedRoot;
         private Transform _player;
         private Transform _cpu;
         private Transform _ball;
@@ -86,6 +87,8 @@ namespace VirtuaTennis.UnityPort.Unity
         private void Start()
         {
             Application.targetFrameRate = 60;
+            _generatedRoot = new GameObject("E-TENNIS Generated Match Scene").transform;
+            _generatedRoot.SetParent(transform, false);
             BuildMaterials();
             BuildCourt();
             BuildPlayers();
@@ -167,6 +170,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _player = CreatePlayer("YOU", new Vector3(0, 0.95f, -9.4f), _playerMat);
             _cpu = CreatePlayer("CPU", new Vector3(0, 0.95f, 9.4f), _cpuMat);
             _ball = GameObject.CreatePrimitive(PrimitiveType.Sphere).transform;
+            _ball.SetParent(_generatedRoot, true);
             _ball.name = "Tennis Ball";
             _ball.localScale = Vector3.one * 0.24f;
             _ball.GetComponent<Renderer>().material = _ballMat;
@@ -176,6 +180,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private Transform CreatePlayer(string label, Vector3 position, Material material)
         {
             var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            body.transform.SetParent(_generatedRoot, true);
             body.name = label;
             body.transform.position = position;
             body.transform.localScale = new Vector3(0.72f, 0.95f, 0.55f);
@@ -202,7 +207,10 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void BuildCamera()
         {
+            foreach (Camera existingCamera in FindObjectsOfType<Camera>()) existingCamera.enabled = false;
+            foreach (AudioListener existingListener in FindObjectsOfType<AudioListener>()) existingListener.enabled = false;
             var go = new GameObject("Match Camera");
+            go.transform.SetParent(_generatedRoot, false);
             _camera = go.AddComponent<Camera>();
             go.AddComponent<AudioListener>();
             _camera.fieldOfView = 48;
@@ -211,6 +219,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _camera.backgroundColor = new Color(0.035f, 0.07f, 0.09f);
             _camera.clearFlags = CameraClearFlags.SolidColor;
             var lightGo = new GameObject("Court Lighting");
+            lightGo.transform.SetParent(_generatedRoot, false);
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
             light.intensity = 1.25f;
@@ -826,6 +835,7 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void OnDestroy()
         {
+            if (_generatedRoot != null) Destroy(_generatedRoot.gameObject);
             for (int i = 0; i < _ownedMaterials.Count; i++)
                 if (_ownedMaterials[i] != null) Destroy(_ownedMaterials[i]);
             _ownedMaterials.Clear();
@@ -834,6 +844,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private void Cube(string name, Vector3 position, Vector3 scale, Material material)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.transform.SetParent(_generatedRoot, true);
             go.name = name; go.transform.position = position; go.transform.localScale = scale;
             go.GetComponent<Renderer>().material = material;
             go.GetComponent<Collider>().enabled = false;
@@ -844,6 +855,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private void Cylinder(string name, Vector3 position, float radius, float height, Material material)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.transform.SetParent(_generatedRoot, true);
             go.name = name; go.transform.position = position; go.transform.localScale = new Vector3(radius * 2, height * 0.5f, radius * 2);
             go.GetComponent<Renderer>().material = material;
             go.GetComponent<Collider>().enabled = false;
