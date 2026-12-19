@@ -286,6 +286,14 @@ static class Program
             Vector3 playerPosition, Vector3 lineDirection) => playerPosition;
     }
 
+    private sealed class FixedSpecialReachProfiles : IReachProfileTable
+    {
+        private readonly bool _usesSpecialPlane;
+        public FixedSpecialReachProfiles(bool usesSpecialPlane) =>
+            _usesSpecialPlane = usesSpecialPlane;
+        public bool UsesSpecialReachPlane(int reachProfileIndex) => _usesSpecialPlane;
+    }
+
     private sealed class RecordingEvents : IBallMoveEvents
     {
         public int Bounces { get; private set; }
