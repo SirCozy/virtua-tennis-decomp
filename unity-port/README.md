@@ -59,7 +59,7 @@ See [Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.md](Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.m
 - Hold-and-release topspin, slice, and lob controls on keyboard and touch UI; charge strength affects shot power.
 - Distinct topspin dip/kick and slice lateral curve, target-based ballistic shot placement, continuous net-plane collision checks, and CPU open-court shot selection (including drop shots and lobs).
 - A first-to-seven, win-by-two tiebreak at six games all, including the one-point/two-point service rotation.
-- Player and CPU alternate service games; legal diagonal service boxes, first/second serve faults, double faults, and alternating deuce/ad service sides are handled. Keyboard `C` or the on-screen CAMERA button cycles baseline, high-court, and side views.
+- Player and CPU alternate service games; legal diagonal service boxes, first/second serve faults, double faults, legal service lets (replayed without charging a fault), and alternating deuce/ad service sides are handled. Keyboard `C` or the on-screen CAMERA button cycles baseline, high-court, and side views.
 - Alternating player/CPU service games, point/game/set progression, deuce/advantage display, and match restart.
 - Narrow-screen touch controls use separated movement and shot zones. Generated scene objects are owned and cleaned up by the match bootstrap, and the prototype disables pre-existing scene cameras/listeners to avoid duplicate rendering/audio.
 - Prototype is an arcade implementation, not yet a source-faithful integration of the reconstructed Virtua Tennis gameplay. Its Unity runtime has not yet been opened in the Unity Editor or built for Android.
