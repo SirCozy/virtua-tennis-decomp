@@ -18,9 +18,9 @@ This directory is also a Unity Package Manager (UPM) package. In Unity, open **W
 
 `https://github.com/SirCozy/virtua-tennis-decomp.git?path=/unity-port#unity-port/csharp`
 
-The package exposes the engine-independent gameplay core under `Runtime/` and a small Unity transform/vector adapter under `Runtime/Unity/`. The standalone validation project remains outside the runtime assembly. The adapter intentionally does not use Rigidbody; the deterministic C# ball simulation remains authoritative and Unity only receives the resulting transform position.
+The package exposes the engine-independent gameplay core under `Runtime/` plus a self-bootstrapping playable exhibition prototype under `Runtime/Unity/`. Add the package to a Unity 6 project, press Play in any scene, and the prototype creates its own court, players, ball, camera, lighting, scoreboard, and controls. No scene setup or external assets are required for this first playable build.
 
-This makes the port available to the Unity project without copying files manually. It does not yet create a playable match: bounce/reach data, player movement, racket contact, CPU logic, scoring, and match orchestration still need to be ported and wired.
+The exhibition prototype currently uses a deliberately simple arcade rally simulation so the project can be played while the source-faithful gameplay port continues. It does not yet claim parity with the original Virtua Tennis routines. The deterministic ball subsystem remains separate and will be integrated as its source data and dependencies are completed.
 
 ## Source dependency audit
 
@@ -43,6 +43,12 @@ See [Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.md](Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.m
 - Injected bounce-coefficient contract. No guessed coefficients or Unity Rigidbody substitution.
 - Standalone .NET validation project under `Validation/`, compiling the runtime C# without requiring the Unity Editor.
 - GitHub Actions workflow that builds the validation project and runs deterministic smoke tests on changes to this port.
+
+### Playable prototype
+- Self-bootstrapping 3D exhibition court, net, player/CPU characters, ball, camera, lighting, scoreboard, and match flow.
+- Player movement with keyboard and on-screen directional controls; forehand, power shot, and serve buttons.
+- CPU positioning and automatic returns, ball flight/bounces, point/game/set progression, and match restart.
+- Prototype is an arcade implementation, not yet a source-faithful integration of the reconstructed Virtua Tennis gameplay.
 
 ### Not yet complete
 - Original bounce table extraction; the match-flag portion of surface-mode selection is now ported, while the configured mode source at `0x8C1891E8` still needs integration.
