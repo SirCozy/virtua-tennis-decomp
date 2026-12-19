@@ -249,7 +249,7 @@ namespace VirtuaTennis.UnityPort.Unity
             Vector3 p = _player.position + _playerVelocity * dt;
             p.x = Mathf.Clamp(p.x, -4.25f, 4.25f);
             p.z = Mathf.Clamp(p.z, -11.15f, -0.7f);
-            if (p.x <= -4.75f || p.x >= 4.75f) _playerVelocity.x = 0;
+            if ((p.x <= -4.249f && _playerVelocity.x < 0f) || (p.x >= 4.249f && _playerVelocity.x > 0f)) _playerVelocity.x = 0f;
             if (p.z <= -11.15f || p.z >= -0.7f) _playerVelocity.z = 0;
             _player.position = p;
 
@@ -728,31 +728,42 @@ namespace VirtuaTennis.UnityPort.Unity
                 GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_shotCharge * 100f) + "%", _scoreStyle);
             else if (_mobileChargingShot != 0)
                 GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_mobileShotCharge * 100f) + "%", _scoreStyle);
-            GUI.Label(new Rect(18, Screen.height - 32, 720, 24), "MOVE: WASD / ARROWS   SHIFT: SPRINT   HOLD J: TOPSPIN   HOLD K: SLICE   HOLD L: LOB   SPACE: SERVE   C: CAMERA", _hintStyle);
+            bool compactControls = Screen.width < 760;
+            GUI.Label(new Rect(18, Screen.height - 28, compactControls ? Screen.width - 36 : 720, 22),
+                compactControls ? "MOVE  •  HOLD SHOT TO CHARGE  •  RELEASE TO HIT" :
+                "MOVE: WASD / ARROWS   SHIFT: SPRINT   HOLD J: TOPSPIN   HOLD K: SLICE   HOLD L: LOB   SPACE: SERVE   C: CAMERA", _hintStyle);
 
-            float bw = Mathf.Clamp(Screen.width * 0.17f, 112, 160);
-            float bh = 48;
-            float y = Screen.height - bh - 52;
-            if (GUI.RepeatButton(new Rect(Screen.width - bw * 3 - 42, y, bw, bh), "TOPSPIN", _buttonStyle))
-                BeginMobileCharge(1);
-            if (GUI.RepeatButton(new Rect(Screen.width - bw * 2 - 30, y, bw, bh), "SLICE", _buttonStyle))
-                BeginMobileCharge(2);
-            if (GUI.RepeatButton(new Rect(Screen.width - bw - 18, y, bw, bh), "LOB", _buttonStyle))
-                BeginMobileCharge(3);
+            float bw = compactControls ? Mathf.Clamp(Screen.width * 0.24f, 76f, 104f) : Mathf.Clamp(Screen.width * 0.17f, 112f, 160f);
+            float bh = compactControls ? 42f : 48f;
+            float y = Screen.height - bh - 52f;
+            Rect topSpinRect = compactControls
+                ? new Rect(Screen.width - bw - 14f, Screen.height - 190f, bw, bh)
+                : new Rect(Screen.width - bw * 3f - 42f, y, bw, bh);
+            Rect sliceRect = compactControls
+                ? new Rect(Screen.width - bw - 14f, Screen.height - 142f, bw, bh)
+                : new Rect(Screen.width - bw * 2f - 30f, y, bw, bh);
+            Rect lobRect = compactControls
+                ? new Rect(Screen.width - bw - 14f, Screen.height - 94f, bw, bh)
+                : new Rect(Screen.width - bw - 18f, y, bw, bh);
+            if (GUI.RepeatButton(topSpinRect, "TOPSPIN", _buttonStyle)) BeginMobileCharge(1);
+            if (GUI.RepeatButton(sliceRect, "SLICE", _buttonStyle)) BeginMobileCharge(2);
+            if (GUI.RepeatButton(lobRect, "LOB", _buttonStyle)) BeginMobileCharge(3);
             if (_mobileChargingShot != 0 && Event.current.type == EventType.MouseUp)
             {
                 TryPlayerHit(_mobileChargingShot, _mobileShotCharge);
                 _mobileChargingShot = 0;
                 _mobileShotCharge = 0f;
             }
-            if (_serving && _playerServing && GUI.Button(new Rect(Screen.width - bw - 18, y - 58, bw, bh), "SERVE", _buttonStyle)) Serve();
-            if (GUI.Button(new Rect(Screen.width - bw - 18, 14, bw, 40), "CAMERA", _buttonStyle)) CycleCamera();
+            if (_serving && _playerServing && GUI.Button(
+                new Rect(Screen.width - bw - 14f, compactControls ? Screen.height - 238f : y - 58f, bw, bh), "SERVE", _buttonStyle)) Serve();
+            if (GUI.Button(new Rect(Screen.width - bw - 14f, 14f, bw, 40f), "CAMERA", _buttonStyle)) CycleCamera();
             _touchMove = Vector2.zero;
-            float padX = 18f, padY = Screen.height - 178f, pad = 48f;
+            float padX = 18f, pad = compactControls ? 44f : 48f;
+            float padY = Screen.height - (compactControls ? 150f : 178f);
             if (GUI.RepeatButton(new Rect(padX + pad, padY, pad, pad), "↑", _buttonStyle)) _touchMove.y += 1f;
             if (GUI.RepeatButton(new Rect(padX + pad, padY + pad, pad, pad), "↓", _buttonStyle)) _touchMove.y -= 1f;
             if (GUI.RepeatButton(new Rect(padX, padY + pad, pad, pad), "←", _buttonStyle)) _touchMove.x -= 1f;
-            if (GUI.RepeatButton(new Rect(padX + pad * 2, padY + pad, pad, pad), "→", _buttonStyle)) _touchMove.x += 1f;
+            if (GUI.RepeatButton(new Rect(padX + pad * 2f, padY + pad, pad, pad), "→", _buttonStyle)) _touchMove.x += 1f;
             if (_gameOver && GUI.Button(new Rect(Screen.width * 0.5f - 90, Screen.height * 0.5f, 180, 52), "PLAY AGAIN", _buttonStyle)) ResetMatch();
         }
 
