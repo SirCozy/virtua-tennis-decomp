@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using VirtuaTennis.UnityPort.Rules;
 
 namespace VirtuaTennis.UnityPort.Unity
@@ -36,8 +37,8 @@ namespace VirtuaTennis.UnityPort.Unity
         private Transform _cpuRacket;
         private Vector3 _playerVelocity;
         private Vector3 _cpuVelocity;
-        private float _playerTurnRate = 13f;
-        private float _sprintMultiplier = 1.28f;
+        private float _playerTurnRate = 15f;
+        private float _sprintMultiplier = 1.30f;
         private Camera _camera;
         private Material _courtMat, _lineMat, _netMat, _playerMat, _cpuMat, _ballMat, _racketMat;
         private readonly List<Material> _ownedMaterials = new List<Material>();
@@ -45,7 +46,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private float _ballSpin;
         private float _ballTopspin;
         private float _gravity = 17.5f;
-        private float _playerSpeed = 7.2f;
+        private float _playerSpeed = 8.0f;
         private float _cpuSpeed = 5.4f;
         private float _hitCooldown;
         private float _serveTimer;
@@ -82,6 +83,9 @@ namespace VirtuaTennis.UnityPort.Unity
         private bool _recoverAfterShot;
         private int _mobileChargingShot;
         private float _mobileShotCharge;
+        private float _shotReadiness;
+        private float _predictedContactDistance = 99f;
+        private float _predictedContactTime;
         private int _pendingShotType;
         private float _pendingShotCharge;
         private float _pendingShotTimer;
@@ -127,7 +131,12 @@ namespace VirtuaTennis.UnityPort.Unity
             }
             ReadShotInput(dt);
             ResolvePendingShot(dt);
-            if (_mobileChargingShot != 0) _mobileShotCharge = Mathf.Min(1f, _mobileShotCharge + dt * 0.9f);
+            if (_mobileChargingShot != 0)
+            {
+                _shotReadiness = CalculateShotReadiness();
+                if (_shotReadiness > 0.12f)
+                    _mobileShotCharge = Mathf.Min(1f, _mobileShotCharge + dt * 0.9f * _shotReadiness);
+            }
         }
 
         private void BuildMaterials()
@@ -228,8 +237,8 @@ namespace VirtuaTennis.UnityPort.Unity
             _camera = go.AddComponent<Camera>();
             go.AddComponent<AudioListener>();
             _camera.fieldOfView = 48;
-            _camera.transform.position = new Vector3(0, 15.5f, -24.5f);
-            _camera.transform.rotation = Quaternion.Euler(27, 0, 0);
+            _camera.transform.position = new Vector3(0, 18.2f, -29.0f);
+            _camera.transform.rotation = Quaternion.Euler(28, 0, 0);
             _camera.backgroundColor = new Color(0.035f, 0.07f, 0.09f);
             _camera.clearFlags = CameraClearFlags.SolidColor;
             var lightGo = new GameObject("Court Lighting");
@@ -268,7 +277,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 if (toHome.magnitude > 0.35f) desiredVelocity = toHome.normalized * speed * 0.62f;
                 else _recoverAfterShot = false;
             }
-            float response = input.sqrMagnitude > 0.01f ? 8.5f : 7.5f;
+            float response = input.sqrMagnitude > 0.01f ? 11.5f : 9.0f;
             _playerVelocity = Vector3.MoveTowards(_playerVelocity, desiredVelocity, response * dt);
             Vector3 p = _player.position + _playerVelocity * dt;
             p.x = Mathf.Clamp(p.x, -4.25f, 4.25f);
@@ -298,7 +307,7 @@ namespace VirtuaTennis.UnityPort.Unity
             Vector3 look;
             if (_cameraMode == 1)
             {
-                desired = new Vector3(Mathf.Clamp(focusX * 0.3f, -1.5f, 1.5f), 23f + focusY, -29f);
+                desired = new Vector3(Mathf.Clamp(focusX * 0.3f, -1.5f, 1.5f), 25f + focusY, -33f);
                 look = new Vector3(focusX * 0.2f, 0.4f + focusY * 0.35f, 0.5f);
             }
             else if (_cameraMode == 2)
@@ -308,7 +317,7 @@ namespace VirtuaTennis.UnityPort.Unity
             }
             else
             {
-                desired = new Vector3(Mathf.Clamp(focusX * 0.48f, -2.4f, 2.4f), 15.5f + focusY, -24.5f);
+                desired = new Vector3(Mathf.Clamp(focusX * 0.48f, -2.4f, 2.4f), 18.2f + focusY, -29.0f);
                 look = new Vector3(focusX * 0.25f, 0.7f + focusY * 0.55f, 0.8f);
             }
             _camera.transform.position = Vector3.Lerp(_camera.transform.position, desired, Time.deltaTime * 2.8f);
@@ -652,7 +661,12 @@ namespace VirtuaTennis.UnityPort.Unity
                            (_chargingShot == 4 && Input.GetKey(KeyCode.K));
                 }
                 catch (InvalidOperationException) { }
-                if (held) _shotCharge = Mathf.Min(1f, _shotCharge + dt * 0.9f);
+                if (held)
+                {
+                    _shotReadiness = CalculateShotReadiness();
+                    if (_shotReadiness > 0.12f)
+                        _shotCharge = Mathf.Min(1f, _shotCharge + dt * 0.9f * _shotReadiness);
+                }
                 else
                 {
                     TryPlayerHit(_chargingShot, _shotCharge);
@@ -664,6 +678,41 @@ namespace VirtuaTennis.UnityPort.Unity
             if (SafeKeyDown(KeyCode.J)) { _chargingShot = 1; _shotCharge = 0f; }
             else if (SafeKeyDown(KeyCode.K)) { _chargingShot = _movementInputZ > 0.55f ? 4 : 2; _shotCharge = 0f; }
             else if (SafeKeyDown(KeyCode.L)) { _chargingShot = 3; _shotCharge = 0f; }
+        }
+
+
+        // Predict the next playable contact point. Charge builds once the athlete
+        // reaches a sensible hitting position, rewarding early preparation.
+        private float CalculateShotReadiness()
+        {
+            _predictedContactDistance = 99f;
+            _predictedContactTime = 0f;
+            if (!_ballLive || _lastHitterWasPlayer || _ball.position.z > 1.1f || _ballVelocity.z >= -0.05f)
+                return 0f;
+
+            const float contactHeight = 1.05f;
+            float discriminant = _ballVelocity.y * _ballVelocity.y -
+                2f * _gravity * (_ball.position.y - contactHeight);
+            float contactTime = 0f;
+            if (discriminant >= 0f)
+            {
+                float root = Mathf.Sqrt(discriminant);
+                float t1 = (_ballVelocity.y - root) / _gravity;
+                float t2 = (_ballVelocity.y + root) / _gravity;
+                if (t1 > 0.035f) contactTime = t1;
+                if (t2 > 0.035f && (contactTime <= 0f || t2 < contactTime)) contactTime = t2;
+            }
+            if (contactTime <= 0f || contactTime > 1.35f) return 0f;
+
+            Vector3 predicted = _ball.position + _ballVelocity * contactTime;
+            Vector2 playerFlat = new Vector2(_player.position.x, _player.position.z);
+            Vector2 contactFlat = new Vector2(predicted.x, predicted.z);
+            _predictedContactDistance = Vector2.Distance(playerFlat, contactFlat);
+            _predictedContactTime = contactTime;
+
+            float spacing = 1f - Mathf.Clamp01(Mathf.Abs(_predictedContactDistance - 1.05f) / 1.45f);
+            float timeFactor = Mathf.Clamp01(contactTime / 0.28f);
+            return spacing * timeFactor;
         }
 
         private void TryPlayerHit(bool power) => TryPlayerHit(power ? 1 : 2, power ? 0.8f : 0.35f);
@@ -710,7 +759,9 @@ namespace VirtuaTennis.UnityPort.Unity
 
             float heightQuality = 1f - Mathf.Clamp01(Mathf.Abs(_ball.position.y - 1.05f) / 2.2f);
             float spacingQuality = 1f - Mathf.Clamp01(Mathf.Abs(distance - 1.05f) / 1.35f);
-            float timing = Mathf.Clamp01(0.35f + heightQuality * 0.35f + spacingQuality * 0.30f);
+            float timing = Mathf.Clamp01(0.20f + heightQuality * 0.30f + spacingQuality * 0.30f);
+            float arrivalQuality = CalculateShotReadiness();
+            timing = Mathf.Clamp01(timing * 0.72f + arrivalQuality * 0.28f);
             PlayerReturn(shotType, charge, timing);
         }
 
@@ -937,10 +988,14 @@ namespace VirtuaTennis.UnityPort.Unity
                 float bannerWidth = Mathf.Min(Screen.width - 36f, 440f);
                 GUI.Box(new Rect((Screen.width - bannerWidth) * 0.5f, Screen.height * 0.24f, bannerWidth, 66f), _lastPoint, announcement);
             }
-            if (_chargingShot != 0)
-                GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_shotCharge * 100f) + "%", _scoreStyle);
-            else if (_mobileChargingShot != 0)
-                GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_mobileShotCharge * 100f) + "%", _scoreStyle);
+            if (_chargingShot != 0 || _mobileChargingShot != 0)
+            {
+                float visibleCharge = _chargingShot != 0 ? _shotCharge : _mobileShotCharge;
+                string chargeLabel = _shotReadiness > 0.12f
+                    ? "SHOT READY  " + Mathf.RoundToInt(visibleCharge * 100f) + "%"
+                    : "MOVE INTO POSITION  |  SHOT GAUGE WAITING";
+                GUI.Label(new Rect(18, 108, Mathf.Min(Screen.width - 36f, 520f), 24), chargeLabel, _scoreStyle);
+            }
             bool compactControls = Screen.width < 760;
             GUI.Label(new Rect(18, Screen.height - 28, compactControls ? Screen.width - 36 : 720, 22),
                 compactControls ? "MOVE  •  SLICE + FORWARD TO DROP  •  RELEASE TO HIT" :
