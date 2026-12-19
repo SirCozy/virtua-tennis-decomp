@@ -23,6 +23,7 @@ namespace VirtuaTennis.UnityPort.Unity
     public sealed class PlayableTennisMatch : MonoBehaviour
     {
         private const float CourtHalfWidth = 5.485f;
+        private const float SinglesHalfWidth = 4.115f;
         private const float Baseline = 11.885f;
         private const float NetHeight = 0.92f;
 
@@ -246,7 +247,7 @@ namespace VirtuaTennis.UnityPort.Unity
             float response = input.sqrMagnitude > 0.01f ? 8.5f : 7.5f;
             _playerVelocity = Vector3.MoveTowards(_playerVelocity, desiredVelocity, response * dt);
             Vector3 p = _player.position + _playerVelocity * dt;
-            p.x = Mathf.Clamp(p.x, -4.75f, 4.75f);
+            p.x = Mathf.Clamp(p.x, -4.25f, 4.25f);
             p.z = Mathf.Clamp(p.z, -11.15f, -0.7f);
             if (p.x <= -4.75f || p.x >= 4.75f) _playerVelocity.x = 0;
             if (p.z <= -11.15f || p.z >= -0.7f) _playerVelocity.z = 0;
@@ -321,7 +322,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 flight = Mathf.Clamp(flight, 0.08f, 1.25f);
                 float predictedX = _ball.position.x + _ballVelocity.x * flight;
                 float predictedZ = _ball.position.z + _ballVelocity.z * flight;
-                target.x = Mathf.Clamp(predictedX, -4.45f, 4.45f);
+                target.x = Mathf.Clamp(predictedX, -3.95f, 3.95f);
                 target.z = Mathf.Clamp(predictedZ - 1.15f, 1.0f, 10.7f);
             }
             Vector3 delta = target - _cpu.position;
@@ -384,7 +385,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 if (_isServe && _bounces == 1)
                 {
                     bool receiverSide = _lastHitterWasPlayer ? _ball.position.z > 0f : _ball.position.z < 0f;
-                    bool insideServiceBox = Mathf.Abs(_ball.position.x) <= 4.115f && Mathf.Abs(_ball.position.z) >= 6.4f && Mathf.Abs(_ball.position.z) <= Baseline;
+                    bool insideServiceBox = Mathf.Abs(_ball.position.x) <= SinglesHalfWidth && Mathf.Abs(_ball.position.z) >= 6.4f && Mathf.Abs(_ball.position.z) <= Baseline;
                     int expectedSide = ((_playerPoints + _cpuPoints) & 1) == 0 ? -1 : 1;
                     bool diagonalBox = Mathf.Sign(_ball.position.x) == expectedSide;
                     if (!receiverSide || !insideServiceBox || !diagonalBox)
@@ -407,7 +408,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 }
                 else
                 {
-                    bool inCourt = Mathf.Abs(_ball.position.x) <= CourtHalfWidth && Mathf.Abs(_ball.position.z) <= Baseline;
+                    bool inCourt = Mathf.Abs(_ball.position.x) <= SinglesHalfWidth && Mathf.Abs(_ball.position.z) <= Baseline;
                     if (!inCourt) { AwardPoint("SHOT OUT"); return; }
                 }
                 if (_bounces >= 2)
@@ -545,7 +546,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _recoverAfterShot = true;
             _bounces = 0;
             _rallyHits++;
-            float aim = Mathf.Clamp(_movementInputX * 2.1f + UnityEngine.Random.Range(-0.65f, 0.65f), -4.35f, 4.35f);
+            float aim = Mathf.Clamp(_movementInputX * 2.1f + UnityEngine.Random.Range(-0.65f, 0.65f), -3.85f, 3.85f);
             float depth = shotType == 3 ? 7.0f : 9.4f + _movementInputZ * 1.0f;
             Vector3 target = new Vector3(aim, 0, depth);
             Vector3 origin = _ball.position;
@@ -573,8 +574,8 @@ namespace VirtuaTennis.UnityPort.Unity
             // Read the player's court position and target the open side. Add a
             // small difficulty-scaled variation so the CPU is not perfectly robotic.
             float openSide = _player.position.x >= 0f ? -1f : 1f;
-            float targetX = Mathf.Clamp(openSide * UnityEngine.Random.Range(2.0f, 4.25f) +
-                                        UnityEngine.Random.Range(-0.65f, 0.65f), -4.4f, 4.4f);
+            float targetX = Mathf.Clamp(openSide * UnityEngine.Random.Range(2.0f, 3.7f) +
+                                        UnityEngine.Random.Range(-0.45f, 0.45f), -3.85f, 3.85f);
             Vector3 target = new Vector3(targetX, 0f, UnityEngine.Random.Range(-10.5f, -6.2f));
             Vector3 horizontal = new Vector3(target.x - _ball.position.x, 0, target.z - _ball.position.z).normalized;
             float cpuShotSpeed = UnityEngine.Random.Range(14.5f, 17.2f);
