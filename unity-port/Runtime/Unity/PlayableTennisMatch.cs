@@ -77,6 +77,9 @@ namespace VirtuaTennis.UnityPort.Unity
         private bool _recoverAfterShot;
         private int _mobileChargingShot;
         private float _mobileShotCharge;
+        private int _pendingShotType;
+        private float _pendingShotCharge;
+        private float _pendingShotTimer;
 
         private void Start()
         {
@@ -111,6 +114,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 if (_cpuServeTimer <= 0f) CpuServe();
             }
             ReadShotInput(dt);
+            ResolvePendingShot(dt);
             if (_mobileChargingShot != 0) _mobileShotCharge = Mathf.Min(1f, _mobileShotCharge + dt * 0.9f);
         }
 
@@ -491,13 +495,43 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void TryPlayerHit(int shotType, float charge)
         {
-            if (!_ballLive || _hitCooldown > 0 || _ball.position.z > 1.1f) return;
-            Vector3 flatBall = new Vector3(_ball.position.x, 0, _ball.position.z);
-            Vector3 flatPlayer = new Vector3(_player.position.x, 0, _player.position.z);
-            float distance = Vector3.Distance(flatBall, flatPlayer);
-            if (distance > 2.15f || _ball.position.y > 3.1f) return;
+            if (!_ballLive || _hitCooldown > 0f || _pendingShotTimer > 0f || _ball.position.z > 1.1f) return;
+            Vector3 flatBall = new Vector3(_ball.position.x, 0f, _ball.position.z);
+            Vector3 flatPlayer = new Vector3(_player.position.x, 0f, _player.position.z);
+            if (Vector3.Distance(flatBall, flatPlayer) > 2.85f || _ball.position.y > 3.6f) return;
 
-            // Contact quality rewards getting behind the ball and striking near waist height.
+            // Start the racket swing first. Contact is resolved a few frames later,
+            // so releasing too early or too late can produce a genuine miss.
+            _pendingShotType = shotType;
+            _pendingShotCharge = charge;
+            _pendingShotTimer = 0.055f;
+            _swingTimer = 0.22f;
+        }
+
+        private void ResolvePendingShot(float dt)
+        {
+            if (_pendingShotTimer <= 0f) return;
+            _pendingShotTimer -= dt;
+            if (_pendingShotTimer > 0f) return;
+
+            int shotType = _pendingShotType;
+            float charge = _pendingShotCharge;
+            _pendingShotType = 0;
+            if (!_ballLive || _ball.position.z > 1.1f)
+            {
+                _status = "SWING & MISS";
+                return;
+            }
+
+            Vector3 flatBall = new Vector3(_ball.position.x, 0f, _ball.position.z);
+            Vector3 flatPlayer = new Vector3(_player.position.x, 0f, _player.position.z);
+            float distance = Vector3.Distance(flatBall, flatPlayer);
+            if (distance > 2.25f || _ball.position.y > 3.25f)
+            {
+                _status = "SWING & MISS";
+                return;
+            }
+
             float heightQuality = 1f - Mathf.Clamp01(Mathf.Abs(_ball.position.y - 1.05f) / 2.2f);
             float spacingQuality = 1f - Mathf.Clamp01(Mathf.Abs(distance - 1.05f) / 1.35f);
             float timing = Mathf.Clamp01(0.35f + heightQuality * 0.35f + spacingQuality * 0.30f);
@@ -646,6 +680,8 @@ namespace VirtuaTennis.UnityPort.Unity
             _lastHitterWasPlayer = true;
             _isServe = false;
             _serveFaults = 0;
+            _pendingShotType = 0;
+            _pendingShotTimer = 0f;
             _bounces = 0;
             _player.position = new Vector3(0, 0.95f, -9.4f);
             _cpu.position = new Vector3(0, 0.95f, 9.4f);
