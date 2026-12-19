@@ -55,6 +55,11 @@ namespace VirtuaTennis.UnityPort.Unity
         private string _lastPoint = "";
         private GUIStyle _titleStyle, _scoreStyle, _buttonStyle, _hintStyle;
         private Vector2 _touchMove;
+        private int _chargingShot;
+        private float _shotCharge;
+        private bool _shotWasCharged;
+        private float _swingTimer;
+        private float _movementInputX, _movementInputZ;
 
         private void Start()
         {
@@ -81,8 +86,7 @@ namespace VirtuaTennis.UnityPort.Unity
             UpdateBall(dt);
 
             if (SafeKeyDown(KeyCode.Space) && _serving) Serve();
-            if (SafeKeyDown(KeyCode.J)) TryPlayerHit(false);
-            if (SafeKeyDown(KeyCode.K)) TryPlayerHit(true);
+            ReadShotInput(dt);
         }
 
         private void BuildMaterials()
@@ -188,6 +192,7 @@ namespace VirtuaTennis.UnityPort.Unity
             catch (InvalidOperationException) { /* New Input System-only projects can use the on-screen controls. */ }
             x = Mathf.Clamp(x + _touchMove.x, -1f, 1f);
             z = Mathf.Clamp(z + _touchMove.y, -1f, 1f);
+            _movementInputX = x; _movementInputZ = z;
             Vector3 direction = new Vector3(x, 0, z);
             if (direction.sqrMagnitude > 1) direction.Normalize();
             Vector3 p = _player.position + direction * (_playerSpeed * dt);
@@ -274,30 +279,65 @@ namespace VirtuaTennis.UnityPort.Unity
             _status = "RALLY";
         }
 
-        private void TryPlayerHit(bool power)
+        // Virtua Tennis-style controls: move into position, hold a shot button to
+        // build charge, then release to swing. Direction at release influences aim.
+        private void ReadShotInput(float dt)
         {
-            if (!_ballLive || _hitCooldown > 0 || _ball.position.z > 1.1f) return;
-            float distance = Vector3.Distance(
-                new Vector3(_ball.position.x, 0, _ball.position.z),
-                new Vector3(_player.position.x, 0, _player.position.z));
-            if (distance > 2.15f || _ball.position.y > 3.1f) return;
-            PlayerReturn(power);
+            if (_chargingShot != 0)
+            {
+                bool held = (_chargingShot == 1 && Input.GetKey(KeyCode.J)) ||
+                            (_chargingShot == 2 && Input.GetKey(KeyCode.K)) ||
+                            (_chargingShot == 3 && Input.GetKey(KeyCode.L));
+                if (held) _shotCharge = Mathf.Min(1f, _shotCharge + dt * 0.9f);
+                else
+                {
+                    TryPlayerHit(_chargingShot, _shotCharge);
+                    _chargingShot = 0;
+                    _shotCharge = 0f;
+                }
+                return;
+            }
+            if (SafeKeyDown(KeyCode.J)) { _chargingShot = 1; _shotCharge = 0f; }
+            else if (SafeKeyDown(KeyCode.K)) { _chargingShot = 2; _shotCharge = 0f; }
+            else if (SafeKeyDown(KeyCode.L)) { _chargingShot = 3; _shotCharge = 0f; }
         }
 
-        private void PlayerReturn(bool power)
+        private void TryPlayerHit(bool power) => TryPlayerHit(power ? 1 : 2, power ? 0.8f : 0.35f);
+
+        private void TryPlayerHit(int shotType, float charge)
         {
-            _hitCooldown = 0.38f;
+            if (!_ballLive || _hitCooldown > 0 || _ball.position.z > 1.1f) return;
+            Vector3 flatBall = new Vector3(_ball.position.x, 0, _ball.position.z);
+            Vector3 flatPlayer = new Vector3(_player.position.x, 0, _player.position.z);
+            float distance = Vector3.Distance(flatBall, flatPlayer);
+            if (distance > 2.15f || _ball.position.y > 3.1f) return;
+
+            // Contact quality rewards getting behind the ball and striking near waist height.
+            float heightQuality = 1f - Mathf.Clamp01(Mathf.Abs(_ball.position.y - 1.05f) / 2.2f);
+            float spacingQuality = 1f - Mathf.Clamp01(Mathf.Abs(distance - 1.05f) / 1.35f);
+            float timing = Mathf.Clamp01(0.35f + heightQuality * 0.35f + spacingQuality * 0.30f);
+            PlayerReturn(shotType, charge, timing);
+        }
+
+        private void PlayerReturn(int shotType, float charge, float timing)
+        {
+            _hitCooldown = 0.42f;
             _bounces = 0;
             _rallyHits++;
-            Vector3 target = new Vector3(
-                Mathf.Clamp(-_player.position.x * 0.55f + UnityEngine.Random.Range(-1.8f, 1.8f), -4.2f, 4.2f),
-                0,
-                UnityEngine.Random.Range(5.8f, 10.7f));
+            float aim = Mathf.Clamp(_movementInputX * 2.1f + UnityEngine.Random.Range(-0.65f, 0.65f), -4.35f, 4.35f);
+            float depth = shotType == 3 ? 7.0f : 9.4f + _movementInputZ * 1.0f;
+            Vector3 target = new Vector3(aim, 0, depth);
             Vector3 origin = _ball.position;
             Vector3 horizontal = new Vector3(target.x - origin.x, 0, target.z - origin.z).normalized;
-            float speed = power ? 19.2f : 15.8f;
-            _ballVelocity = horizontal * speed + Vector3.up * (power ? 7.0f : 8.4f);
-            _status = power ? "POWER SHOT" : "FOREHAND";
+            float chargedPower = Mathf.Lerp(0.82f, 1.18f, charge);
+            float contactPenalty = Mathf.Lerp(0.78f, 1.08f, timing);
+            float speed = (shotType == 2 ? 13.8f : shotType == 3 ? 12.6f : 15.8f) * chargedPower * contactPenalty;
+            float lift = shotType == 3 ? 11.2f : shotType == 2 ? 6.6f : 8.0f;
+            _ballVelocity = horizontal * speed + Vector3.up * lift;
+            if (shotType == 1) _status = "TOPSPIN";
+            else if (shotType == 2) _status = "SLICE";
+            else _status = "LOB";
+            _swingTimer = 0.22f;
         }
 
         private void CpuReturn()
@@ -389,13 +429,14 @@ namespace VirtuaTennis.UnityPort.Unity
             GUI.Label(new Rect(18, 12, 320, 34), "E-TENNIS  |  EXHIBITION", _titleStyle);
             GUI.Label(new Rect(18, 48, 400, 28), "YOU  " + PointName(_playerPoints) + "  (" + _playerGames + ")     CPU  " + PointName(_cpuPoints) + "  (" + _cpuGames + ")", _scoreStyle);
             GUI.Label(new Rect(18, 80, 360, 25), _status, _scoreStyle);
-            GUI.Label(new Rect(18, Screen.height - 32, 560, 24), "MOVE: WASD / ARROWS     FOREHAND: J     POWER: K     SERVE: SPACE", _hintStyle);
+            GUI.Label(new Rect(18, Screen.height - 32, 720, 24), "MOVE: WASD / ARROWS   HOLD J: TOPSPIN   HOLD K: SLICE   HOLD L: LOB   SPACE: SERVE", _hintStyle);
 
             float bw = Mathf.Clamp(Screen.width * 0.17f, 112, 160);
             float bh = 48;
             float y = Screen.height - bh - 52;
-            if (GUI.Button(new Rect(Screen.width - bw * 2 - 30, y, bw, bh), "FOREHAND", _buttonStyle)) TryPlayerHit(false);
-            if (GUI.Button(new Rect(Screen.width - bw - 18, y, bw, bh), "POWER", _buttonStyle)) TryPlayerHit(true);
+            if (GUI.Button(new Rect(Screen.width - bw * 3 - 42, y, bw, bh), "TOPSPIN", _buttonStyle)) TryPlayerHit(1, 0.65f);
+            if (GUI.Button(new Rect(Screen.width - bw * 2 - 30, y, bw, bh), "SLICE", _buttonStyle)) TryPlayerHit(2, 0.45f);
+            if (GUI.Button(new Rect(Screen.width - bw - 18, y, bw, bh), "LOB", _buttonStyle)) TryPlayerHit(3, 0.55f);
             if (_serving && GUI.Button(new Rect(Screen.width - bw - 18, y - 58, bw, bh), "SERVE", _buttonStyle)) Serve();
             _touchMove = Vector2.zero;
             float padX = 18f, padY = Screen.height - 178f, pad = 48f;
