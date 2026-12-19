@@ -1,0 +1,14 @@
+{
+  "name": "VirtuaTennis.UnityPort",
+  "rootNamespace": "VirtuaTennis.UnityPort",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
