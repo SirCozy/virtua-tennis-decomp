@@ -669,6 +669,7 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             if (shotType == 0) return;
             if (Mathf.Abs(_movementInputX) > 0.18f) aimX = _movementInputX;
+            else if (shotType != 4) aimX = 0f;
             _shotReadiness = CalculateShotReadiness();
             if (_shotReadiness > 0.12f)
                 charge = Mathf.Min(1f, charge + dt * 1.05f * _shotReadiness);
