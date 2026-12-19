@@ -34,6 +34,35 @@ The C# gameplay core should remain deterministic and independent of GameObjects.
 
 The source function index is the address/name reference. Generated source files are split into batches, so use `functions.txt` to locate a function before choosing its source file. `playerControl` is in `src/gen_sr.c`; `ballMove` and `cpuChasePlan` are the dedicated hand-reconstructed files `src/ballmove_b.c` and `src/cpuchase_b.c`.
 
+
+## Source inspection notes: player contact and CPU chase
+
+These are observations from the reconstructed C sources, not replacement gameplay rules.
+
+### `playerControl` contact gate (`src/gen_sr.c`, 0x8C01DE1A)
+
+The source call order is significant:
+
+1. It invokes `playerExec` before attempting racket contact.
+2. It exits through the dive-land sound path when the match/player-state gates do not permit contact.
+3. It requires the player's state flag at offset `0xB60` to include bit `0x100` before calling `racketHitCheck`.
+4. A false return from `racketHitCheck` exits without executing the contact-resolution path.
+5. After a successful contact check, the code updates the shared hit/contact state and then continues through the shot/contact branches.
+
+The Unity port must not replace this with a generic ball-distance test alone. The player state gate, the racket check, and the post-contact state changes are separate stages. The exact field names and all branch conditions still need to be mapped from the source before implementing this as typed C#.
+
+### `cpuChasePlan` early decisions (`src/cpuchase_b.c`, 0x8C03F630)
+
+The function is not a simple “run to predicted landing point” routine. Its opening branches:
+
+- Check match/CPU state and a time/height-related condition before entering the main chase selection.
+- Can copy the current player/CPU target position and return an early status without doing the general reach-point sampling.
+- Call `cpuReachPoint` for multiple candidate positions using different reach-distance factors.
+- Build line-crossing and court/fan tests from the current ball/player geometry.
+- Select among current-position, candidate interception, and fallback targets; some branches return distinct status values.
+
+Therefore the current Unity CPU's direct landing-point pursuit is explicitly a temporary placeholder, not a port of `cpuChasePlan`. A faithful conversion requires the supporting `cpuReachPoint`, `cpuInFan`, `cpuLineCrossXZ`, and `cpuLineXAtZ` semantics and their data inputs. Do not collapse these branches into a single target calculation.
+
 ## Dreamcast dependencies and Unity replacements
 
 | Dreamcast dependency in original C | Where it appears | Unity-side replacement |
