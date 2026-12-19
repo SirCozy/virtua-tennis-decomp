@@ -14,6 +14,8 @@ static class Program
         Run("reach sampler prefers the source 25-to-28 height window", ReachSamplerPrefersHighWindow);
         Run("reach sampler falls back to the 22-to-28 height window", ReachSamplerFallsBackToLowWindow);
         Run("reach sampler rejects more than four players", ReachSamplerRejectsMoreThanFourPlayers);
+        Run("special reach profile captures its dedicated plane", SpecialReachCapturesDedicatedPlane);
+        Run("special reach mode uses ordinary plane when profile flag is absent", SpecialReachFallsBackToOrdinaryPlane);
         Run("surface selector forces mode one for match flag bit zero", SurfaceSelectorHonoursBitZero);
         Run("surface selector forces mode one for match flag bit four", SurfaceSelectorHonoursBitFour);
         Run("surface selector preserves configured mode otherwise", SurfaceSelectorPreservesConfiguredMode);
@@ -184,6 +186,61 @@ static class Program
         }
     }
 
+
+
+    private static void SpecialReachCapturesDedicatedPlane()
+    {
+        var player = new BallPlayerReachState
+        {
+            IsSpecialReachMode = true,
+            CaptureCrossingPosition = true,
+            CourtSide = -1f,
+            SpecialReachPlaneDepth = 10f,
+            ReachPosition = new Vector3(-1f, -1f, 77f)
+        };
+        var players = new[] { player };
+        var sampler = new BallMoveReachSampler(players, new FixedSpecialReachProfiles(true), new FixedLineCrossing());
+        sampler.BeginFrame();
+
+        var sample = new Vector3(4f, 12f, 11f);
+        sampler.ObserveSubstep(2, 1f, sample, Vector3.UnitZ, Vector3.UnitY, 0);
+        sampler.Complete(Vector3.UnitZ, Vector3.Zero, Vector3.UnitZ);
+
+        Check(players[0].SpecialReachTime == 1, "special-plane crossing time should be frame-relative");
+        Check(players[0].ReachPosition.X == sample.X && players[0].ReachPosition.Y == sample.Y,
+            "special-plane capture should write crossing X/Y");
+        Check(players[0].ReachPosition.Z == 77f,
+            "source capture writes X/Y only and preserves the existing Z component");
+        Check(!players[0].HasInterceptionSample,
+            "special-reach players must not enter ordinary interception sampling");
+    }
+
+    private static void SpecialReachFallsBackToOrdinaryPlane()
+    {
+        var player = new BallPlayerReachState
+        {
+            IsSpecialReachMode = true,
+            CaptureCrossingPosition = true,
+            CourtSide = -1f,
+            ReachPlaneDepth = 10f,
+            InterceptionPosition = new Vector3(-1f, -1f, 55f)
+        };
+        var players = new[] { player };
+        var sampler = new BallMoveReachSampler(players, new FixedSpecialReachProfiles(false), new FixedLineCrossing());
+        sampler.BeginFrame();
+
+        var sample = new Vector3(6f, 14f, 11f);
+        sampler.ObserveSubstep(2, 1f, sample, Vector3.UnitZ, Vector3.UnitY, 0);
+        sampler.Complete(Vector3.UnitZ, Vector3.Zero, Vector3.UnitZ);
+
+        Check(players[0].InterceptionTime == 1, "ordinary-plane crossing time should be frame-relative");
+        Check(players[0].InterceptionPosition.X == sample.X && players[0].InterceptionPosition.Y == sample.Y,
+            "ordinary-plane capture should write crossing X/Y");
+        Check(players[0].InterceptionPosition.Z == 55f,
+            "source capture writes X/Y only and preserves the existing Z component");
+        Check(!players[0].HasSpecialInterceptionSample,
+            "special-mode player with ordinary profile plane must not use ordinary-player final selection");
+    }
 
     private static void SurfaceSelectorHonoursBitZero()
     {
