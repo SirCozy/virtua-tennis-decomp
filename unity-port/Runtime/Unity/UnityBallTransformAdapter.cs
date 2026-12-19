@@ -1,5 +1,5 @@
 #if UNITY_5_3_OR_NEWER
-using System.Numerics;
+using NumericsVector3 = System.Numerics.Vector3;
 using UnityEngine;
 
 namespace VirtuaTennis.UnityPort.Unity
@@ -11,10 +11,10 @@ namespace VirtuaTennis.UnityPort.Unity
     /// </summary>
     public static class UnityVectorAdapter
     {
-        public static Vector3 ToNumerics(UnityEngine.Vector3 value) =>
-            new Vector3(value.x, value.y, value.z);
+        public static NumericsVector3 ToNumerics(UnityEngine.Vector3 value) =>
+            new NumericsVector3(value.x, value.y, value.z);
 
-        public static UnityEngine.Vector3 ToUnity(Vector3 value) =>
+        public static UnityEngine.Vector3 ToUnity(NumericsVector3 value) =>
             new UnityEngine.Vector3(value.X, value.Y, value.Z);
     }
 
