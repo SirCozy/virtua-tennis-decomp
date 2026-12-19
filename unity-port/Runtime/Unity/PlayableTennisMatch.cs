@@ -471,6 +471,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _rallyHits = 0;
             _recoverAfterShot = false;
             _lastHitterWasPlayer = playerServer;
+            _recoverAfterShot = playerServer;
             _isServe = true;
             // The server must start behind the baseline, not inside the court.
             Transform serverTransform = playerServer ? _player : _cpu;
