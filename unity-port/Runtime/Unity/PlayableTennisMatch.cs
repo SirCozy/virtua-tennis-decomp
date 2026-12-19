@@ -215,8 +215,8 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void BuildCamera()
         {
-            foreach (Camera existingCamera in FindObjectsOfType<Camera>()) existingCamera.enabled = false;
-            foreach (AudioListener existingListener in FindObjectsOfType<AudioListener>()) existingListener.enabled = false;
+            foreach (Camera existingCamera in FindObjectsByType<Camera>(FindObjectsSortMode.None)) existingCamera.enabled = false;
+            foreach (AudioListener existingListener in FindObjectsByType<AudioListener>(FindObjectsSortMode.None)) existingListener.enabled = false;
             var go = new GameObject("Match Camera");
             go.tag = "MainCamera";
             go.transform.SetParent(_generatedRoot, false);
@@ -328,36 +328,89 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void UpdateCpu(float dt)
         {
-            if (_cpuThink > 0f) _cpuThink -= dt;
-            Vector3 target = new Vector3(0f, _cpu.position.y, _serving && !_playerServing ? 12.7f : 8.9f);
-            if (_ballLive)
+            if (_cpuThink > 0f) _cpuThink = Mathf.Max(0f, _cpuThink - dt);
+
+            // Recovery position when the CPU is not receiving a shot.
+            Vector3 target = new Vector3(0f, _cpu.position.y, 8.9f);
+            float interceptTime = 0f;
+            bool hasIntercept = false;
+
+            if (_ballLive && _lastHitterWasPlayer)
             {
-                // Estimate where the descending ball will land, then move to a
-                // playable intercept point rather than chasing its current position.
-                float vy = _ballVelocity.y;
-                float discriminant = vy * vy + 2f * _gravity * Mathf.Max(0f, _ball.position.y - 0.12f);
-                float flight = (vy + Mathf.Sqrt(discriminant)) / _gravity;
-                if (flight < 0f || float.IsNaN(flight) || float.IsInfinity(flight)) flight = 0.25f;
-                flight = Mathf.Clamp(flight, 0.08f, 1.25f);
-                float predictedX = _ball.position.x + _ballVelocity.x * flight;
-                float predictedZ = _ball.position.z + _ballVelocity.z * flight;
-                target.x = Mathf.Clamp(predictedX, -3.95f, 3.95f);
-                target.z = Mathf.Clamp(predictedZ - 1.15f, 1.0f, 10.7f);
+                // Select a reachable contact point along the incoming trajectory.
+                // Unlike landing-point pursuit, this allows the CPU to volley or
+                // take the ball after its bounce, as the original game does.
+                const float contactHeight = 1.05f;
+                float discriminant = _ballVelocity.y * _ballVelocity.y +
+                    2f * _gravity * (_ball.position.y - contactHeight);
+
+                if (discriminant >= 0f)
+                {
+                    float root = Mathf.Sqrt(discriminant);
+                    float t1 = (_ballVelocity.y - root) / _gravity;
+                    float t2 = (_ballVelocity.y + root) / _gravity;
+                    if (t1 > 0.035f) interceptTime = t1;
+                    if (t2 > 0.035f && (interceptTime <= 0f || t2 < interceptTime))
+                        interceptTime = t2;
+                    hasIntercept = interceptTime > 0f && interceptTime < 1.35f;
+                }
+
+                // If the ball is already inside the contact band, react now.
+                if (!hasIntercept && _ball.position.z > 0.25f &&
+                    _ball.position.y >= 0.48f && _ball.position.y <= 2.75f)
+                {
+                    interceptTime = 0.06f;
+                    hasIntercept = true;
+                }
+
+                if (hasIntercept)
+                {
+                    Vector3 future = _ball.position + _ballVelocity * interceptTime;
+                    future.y = 0f;
+                    // Move to the player's side of the contact point so the
+                    // racket can meet the ball in front of the body.
+                    target.x = Mathf.Clamp(future.x, -3.95f, 3.95f);
+                    target.z = Mathf.Clamp(future.z - 0.72f, 0.9f, 10.8f);
+                }
+                else
+                {
+                    // No safe contact height yet: recover centrally rather than
+                    // chasing a distant landing point blindly.
+                    target.x = Mathf.Clamp(_ball.position.x * 0.35f, -2.6f, 2.6f);
+                    target.z = 8.9f;
+                }
             }
+
             Vector3 delta = target - _cpu.position;
             delta.y = 0f;
-            Vector3 desired = delta.sqrMagnitude > 0.04f ? delta.normalized * _cpuSpeed : Vector3.zero;
-            _cpuVelocity = Vector3.MoveTowards(_cpuVelocity, desired, 9f * dt);
+            Vector3 desired = delta.sqrMagnitude > 0.025f
+                ? delta.normalized * (_cpuSpeed * (hasIntercept ? 1.12f : 0.82f))
+                : Vector3.zero;
+            _cpuVelocity = Vector3.MoveTowards(_cpuVelocity, desired, 12f * dt);
             _cpu.position += _cpuVelocity * dt;
-            if (delta.sqrMagnitude > 0.02f)
-                _cpu.forward = Vector3.Slerp(_cpu.forward, delta.normalized, dt * 10f);
+            _cpu.position = new Vector3(
+                Mathf.Clamp(_cpu.position.x, -4.15f, 4.15f),
+                _cpu.position.y,
+                Mathf.Clamp(_cpu.position.z, 0.65f, 12.7f));
 
-            if (_ballLive && _bounces > 0 && _cpuThink <= 0f &&
-                _ball.position.z > 0.5f && _ball.position.y < 2.35f &&
-                Vector3.Distance(new Vector3(_ball.position.x, 0, _ball.position.z),
-                                 new Vector3(_cpu.position.x, 0, _cpu.position.z)) < 1.7f)
+            Vector3 facing = _ballLive
+                ? new Vector3(_ball.position.x - _cpu.position.x, 0f, _ball.position.z - _cpu.position.z)
+                : Vector3.back;
+            if (facing.sqrMagnitude > 0.01f)
+                _cpu.forward = Vector3.Slerp(_cpu.forward, facing.normalized, dt * 12f);
+
+            // Racket contact is based on side, height, approach and spacing.
+            // Requiring a previous player hit prevents double-hits by the CPU.
+            if (_ballLive && _lastHitterWasPlayer && _cpuThink <= 0f &&
+                _ball.position.z > 0.25f &&
+                _ball.position.y >= 0.42f && _ball.position.y <= 2.85f)
             {
-                CpuReturn();
+                Vector3 ballFlat = new Vector3(_ball.position.x, 0f, _ball.position.z);
+                Vector3 cpuFlat = new Vector3(_cpu.position.x, 0f, _cpu.position.z);
+                float distance = Vector3.Distance(ballFlat, cpuFlat);
+                bool approaching = _ballVelocity.z > 0.05f || _bounces > 0;
+                if (approaching && distance <= 1.85f)
+                    CpuReturn();
             }
         }
 
@@ -557,7 +610,7 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void TryPlayerHit(int shotType, float charge)
         {
-            if (!_ballLive || _hitCooldown > 0f || _pendingShotTimer > 0f || _ball.position.z > 1.1f) return;
+            if (!_ballLive || _lastHitterWasPlayer || _hitCooldown > 0f || _pendingShotTimer > 0f || _ball.position.z > 1.1f) return;
             Vector3 flatBall = new Vector3(_ball.position.x, 0f, _ball.position.z);
             Vector3 flatPlayer = new Vector3(_player.position.x, 0f, _player.position.z);
             if (Vector3.Distance(flatBall, flatPlayer) > 2.85f || _ball.position.y > 3.6f) return;
@@ -579,7 +632,7 @@ namespace VirtuaTennis.UnityPort.Unity
             int shotType = _pendingShotType;
             float charge = _pendingShotCharge;
             _pendingShotType = 0;
-            if (!_ballLive || _ball.position.z > 1.1f)
+            if (!_ballLive || _lastHitterWasPlayer || _ball.position.z > 1.1f)
             {
                 _status = "SWING & MISS";
                 return;
