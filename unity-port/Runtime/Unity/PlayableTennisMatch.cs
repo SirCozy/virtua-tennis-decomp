@@ -49,6 +49,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private float _serveTimer;
         private float _cpuServeTimer;
         private bool _playerServing = true;
+        private bool _tieBreak;
         private int _cameraMode;
         private float _cpuThink;
         private int _bounces;
@@ -533,6 +534,28 @@ namespace VirtuaTennis.UnityPort.Unity
         private void PrepareNextPoint()
         {
             if (_gameOver) return;
+            if (_tieBreak)
+            {
+                int totalTieBreakPoints = _playerPoints + _cpuPoints;
+                if (_playerPoints >= 7 && _playerPoints - _cpuPoints >= 2)
+                {
+                    _playerSets++;
+                    FinishMatch(true);
+                    return;
+                }
+                if (_cpuPoints >= 7 && _cpuPoints - _playerPoints >= 2)
+                {
+                    _cpuSets++;
+                    FinishMatch(false);
+                    return;
+                }
+                // First server serves one point; thereafter service changes
+                // after every two points (after completed odd-numbered points).
+                if ((totalTieBreakPoints & 1) == 1) _playerServing = !_playerServing;
+                ResetPoint(false);
+                return;
+            }
+
             if (_playerPoints >= 4 && _playerPoints - _cpuPoints >= 2)
             {
                 _playerGames++;
@@ -554,6 +577,14 @@ namespace VirtuaTennis.UnityPort.Unity
                     _cpuSets++;
                     _playerGames = _cpuGames = 0;
                 }
+            }
+            if (_playerGames == 6 && _cpuGames == 6)
+            {
+                _tieBreak = true;
+                _playerPoints = _cpuPoints = 0;
+                ResetPoint(false);
+                _status = "TIE-BREAK";
+                return;
             }
             if (_playerSets >= 1 || _cpuSets >= 1)
             {
@@ -586,6 +617,7 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             _playerPoints = _cpuPoints = _playerGames = _cpuGames = _playerSets = _cpuSets = 0;
             _playerServing = true;
+            _tieBreak = false;
             _cpuServeTimer = 0f;
             _gameOver = false;
             ResetPoint(true);
@@ -601,7 +633,9 @@ namespace VirtuaTennis.UnityPort.Unity
                 _hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, normal = { textColor = new Color(0.85f, 0.9f, 0.92f) } };
             }
             GUI.Label(new Rect(18, 12, 320, 34), "E-TENNIS  |  EXHIBITION", _titleStyle);
-            GUI.Label(new Rect(18, 48, 400, 28), "YOU  " + PointName(_playerPoints, _cpuPoints) + "  (" + _playerGames + ")     CPU  " + PointName(_cpuPoints, _playerPoints) + "  (" + _cpuGames + ")", _scoreStyle);
+            string youPoints = _tieBreak ? _playerPoints.ToString() : PointName(_playerPoints, _cpuPoints);
+            string cpuPoints = _tieBreak ? _cpuPoints.ToString() : PointName(_cpuPoints, _playerPoints);
+            GUI.Label(new Rect(18, 48, 400, 28), "YOU  " + youPoints + "  (" + _playerGames + ")     CPU  " + cpuPoints + "  (" + _cpuGames + ")", _scoreStyle);
             GUI.Label(new Rect(18, 80, 360, 25), _status, _scoreStyle);
             if (_chargingShot != 0)
                 GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_shotCharge * 100f) + "%", _scoreStyle);
