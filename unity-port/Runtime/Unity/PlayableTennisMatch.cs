@@ -787,16 +787,16 @@ namespace VirtuaTennis.UnityPort.Unity
                 return;
             }
 
-            float heightQuality = 1f - Mathf.Clamp01(Mathf.Abs(_ball.position.y - 1.05f) / 2.2f);
-            float spacingQuality = 1f - Mathf.Clamp01(Mathf.Abs(distance - 1.05f) / 1.35f);
-            float timing = Mathf.Clamp01(0.20f + heightQuality * 0.30f + spacingQuality * 0.30f);
             float arrivalQuality = CalculateShotReadiness();
-            timing = Mathf.Clamp01(timing * 0.72f + arrivalQuality * 0.28f);
-            PlayerReturn(shotType, charge, timing, _pendingShotAimX);
+            VirtuaTennis.UnityPort.Gameplay.ShotQualityResult quality =
+                VirtuaTennis.UnityPort.Gameplay.ShotQualityRules.Evaluate(
+                    _ball.position.y, distance, arrivalQuality);
+            PlayerReturn(shotType, charge, quality, _pendingShotAimX);
             _pendingShotAimX = 0f;
         }
 
-        private void PlayerReturn(int shotType, float charge, float timing, float aimX)
+        private void PlayerReturn(int shotType, float charge,
+            VirtuaTennis.UnityPort.Gameplay.ShotQualityResult quality, float aimX)
         {
             _hitCooldown = 0.42f;
             _lastHitterWasPlayer = true;
@@ -806,22 +806,20 @@ namespace VirtuaTennis.UnityPort.Unity
             // Neutral stick targets the centre lane; held left/right selects
             // the corresponding side, as in Virtua Tennis.
             float aim = Mathf.Abs(aimX) < 0.18f ? 0f : Mathf.Sign(aimX) * 2.85f;
-            float intendedDepth = shotType == 4 ? 2.7f : shotType == 3 ? 10.55f : 9.35f;
-            // Late/poor contact can leave the ball short, even on the hitter's
-            // own side. Better timing earns the intended court depth.
-            float depthQuality = Mathf.Clamp01((timing - 0.18f) / 0.62f);
-            float depth = Mathf.Lerp(-2.0f, intendedDepth, depthQuality);
+            VirtuaTennis.UnityPort.Gameplay.ShotTrajectoryProfile profile =
+                VirtuaTennis.UnityPort.Gameplay.ShotTrajectoryRules.Create(
+                    shotType, aim, _ball.position.x, charge);
+            // Poor contact can leave the ball short, including on the hitter's
+            // side. Better contact earns the selected shot's intended depth.
+            float depthQuality = VirtuaTennis.UnityPort.Gameplay.ShotQualityRules.DepthQuality(quality.Value);
+            float depth = Mathf.Lerp(-2.0f, profile.TargetDepth, depthQuality);
             Vector3 target = new Vector3(aim, 0f, depth);
             float chargedPower = Mathf.Lerp(0.90f, 1.10f, charge);
-            float contactPenalty = Mathf.Lerp(0.82f, 1.08f, timing);
-            float lift = shotType == 4 ? 4.2f : shotType == 3 ? 10.8f : shotType == 2 ? 6.7f : 8.0f;
-            _ballSpin = shotType == 2 ? Mathf.Sign(aim - _ball.position.x) * (2.4f + charge * 1.8f) : 0.12f;
-            _ballTopspin = shotType == 4 ? 2.8f : shotType == 1 ? 4.2f + charge * 3.0f : shotType == 2 ? 0.35f : 0f;
-            LaunchBallAt(target, lift, shotType == 4 ? chargedPower * contactPenalty * 0.72f : chargedPower * contactPenalty);
-            if (shotType == 1) _status = "TOPSPIN";
-            else if (shotType == 2) _status = "SLICE";
-            else if (shotType == 3) _status = "LOB";
-            else _status = "DROP SHOT";
+            float contactPenalty = Mathf.Lerp(0.82f, 1.08f, quality.Value);
+            _ballSpin = profile.SideSpin;
+            _ballTopspin = profile.Topspin;
+            LaunchBallAt(target, profile.Lift, chargedPower * contactPenalty * profile.SpeedScale);
+            _status = quality.Grade.ToString().ToUpperInvariant() + " " + profile.Label;
         }
 
         private void CpuReturn()
