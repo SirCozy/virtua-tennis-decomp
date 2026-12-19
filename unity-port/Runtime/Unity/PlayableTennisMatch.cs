@@ -691,7 +691,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 return 0f;
 
             const float contactHeight = 1.05f;
-            float discriminant = _ballVelocity.y * _ballVelocity.y -
+            float discriminant = _ballVelocity.y * _ballVelocity.y +
                 2f * _gravity * (_ball.position.y - contactHeight);
             float contactTime = 0f;
             if (discriminant >= 0f)
