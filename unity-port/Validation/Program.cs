@@ -14,6 +14,9 @@ static class Program
         Run("reach sampler prefers the source 25-to-28 height window", ReachSamplerPrefersHighWindow);
         Run("reach sampler falls back to the 22-to-28 height window", ReachSamplerFallsBackToLowWindow);
         Run("reach sampler rejects more than four players", ReachSamplerRejectsMoreThanFourPlayers);
+        Run("surface selector forces mode one for match flag bit zero", SurfaceSelectorHonoursBitZero);
+        Run("surface selector forces mode one for match flag bit four", SurfaceSelectorHonoursBitFour);
+        Run("surface selector preserves configured mode otherwise", SurfaceSelectorPreservesConfiguredMode);
         Console.WriteLine($"PASS: {_assertions} assertions");
         return 0;
     }
@@ -179,6 +182,25 @@ static class Program
         {
             _assertions++;
         }
+    }
+
+
+    private static void SurfaceSelectorHonoursBitZero()
+    {
+        Check(BallSurfaceModeSelector.Resolve(1, 3) == 1,
+            "match flag bit zero must force surface mode one");
+    }
+
+    private static void SurfaceSelectorHonoursBitFour()
+    {
+        Check(BallSurfaceModeSelector.Resolve(1 << 4, 3) == 1,
+            "match flag bit four must force surface mode one");
+    }
+
+    private static void SurfaceSelectorPreservesConfiguredMode()
+    {
+        Check(BallSurfaceModeSelector.Resolve(0, 3) == 3,
+            "without either forcing flag, use the configured surface mode");
     }
 
     private static void Check(bool condition, string message)
