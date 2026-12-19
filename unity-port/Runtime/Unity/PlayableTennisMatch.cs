@@ -76,6 +76,10 @@ namespace VirtuaTennis.UnityPort.Unity
         private float _dropGestureTimer;
         private int _chargingShot;
         private float _shotCharge;
+        private float _chargingAimX;
+        private float _mobileChargingAimX;
+        private float _pendingShotAimX;
+        private float _dropAimX;
         private float _swingTimer;
         private float _cpuSwingTimer;
         private float _movementInputX, _movementInputZ;
@@ -137,8 +141,8 @@ namespace VirtuaTennis.UnityPort.Unity
             }
             ReadShotInput(dt);
             ResolvePendingShot(dt);
-            AdvanceAutoShotCharge(ref _chargingShot, ref _shotCharge, dt);
-            AdvanceAutoShotCharge(ref _mobileChargingShot, ref _mobileShotCharge, dt);
+            AdvanceAutoShotCharge(ref _chargingShot, ref _shotCharge, ref _chargingAimX, dt);
+            AdvanceAutoShotCharge(ref _mobileChargingShot, ref _mobileShotCharge, ref _mobileChargingAimX, dt);
         }
 
         private void BuildMaterials()
@@ -656,14 +660,15 @@ namespace VirtuaTennis.UnityPort.Unity
         private void ReadShotInput(float dt)
         {
             if (_chargingShot != 0) return;
-            if (SafeKeyDown(KeyCode.J)) { _chargingShot = 1; _shotCharge = 0f; }
-            else if (SafeKeyDown(KeyCode.K)) { _chargingShot = _movementInputZ > 0.55f ? 4 : 2; _shotCharge = 0f; }
-            else if (SafeKeyDown(KeyCode.L)) { _chargingShot = 3; _shotCharge = 0f; }
+            if (SafeKeyDown(KeyCode.J)) { _chargingShot = 1; _shotCharge = 0f; _chargingAimX = _movementInputX; }
+            else if (SafeKeyDown(KeyCode.K)) { _chargingShot = _movementInputZ > 0.55f ? 4 : 2; _shotCharge = 0f; _chargingAimX = _movementInputX; }
+            else if (SafeKeyDown(KeyCode.L)) { _chargingShot = 3; _shotCharge = 0f; _chargingAimX = _movementInputX; }
         }
 
-        private void AdvanceAutoShotCharge(ref int shotType, ref float charge, float dt)
+        private void AdvanceAutoShotCharge(ref int shotType, ref float charge, ref float aimX, float dt)
         {
             if (shotType == 0) return;
+            if (Mathf.Abs(_movementInputX) > 0.18f) aimX = _movementInputX;
             _shotReadiness = CalculateShotReadiness();
             if (_shotReadiness > 0.12f)
                 charge = Mathf.Min(1f, charge + dt * 1.05f * _shotReadiness);
@@ -673,8 +678,10 @@ namespace VirtuaTennis.UnityPort.Unity
             {
                 int selectedShot = shotType;
                 float selectedCharge = charge;
+                _pendingShotAimX = aimX;
                 shotType = 0;
                 charge = 0f;
+                aimX = 0f;
                 TryPlayerHit(selectedShot, selectedCharge);
             }
         }
@@ -760,18 +767,25 @@ namespace VirtuaTennis.UnityPort.Unity
             float timing = Mathf.Clamp01(0.20f + heightQuality * 0.30f + spacingQuality * 0.30f);
             float arrivalQuality = CalculateShotReadiness();
             timing = Mathf.Clamp01(timing * 0.72f + arrivalQuality * 0.28f);
-            PlayerReturn(shotType, charge, timing);
+            PlayerReturn(shotType, charge, timing, _pendingShotAimX);
+            _pendingShotAimX = 0f;
         }
 
-        private void PlayerReturn(int shotType, float charge, float timing)
+        private void PlayerReturn(int shotType, float charge, float timing, float aimX)
         {
             _hitCooldown = 0.42f;
             _lastHitterWasPlayer = true;
             _recoverAfterShot = true;
             _bounces = 0;
             _rallyHits++;
-            float aim = Mathf.Clamp(_movementInputX * 2.1f + UnityEngine.Random.Range(-0.65f, 0.65f), -3.85f, 3.85f);
-            float depth = shotType == 4 ? 3.8f : shotType == 3 ? 10.55f : 9.35f + _movementInputZ * 0.8f;
+            // Neutral stick targets the centre lane; held left/right selects
+            // the corresponding side, as in Virtua Tennis.
+            float aim = Mathf.Abs(aimX) < 0.18f ? 0f : Mathf.Sign(aimX) * 2.85f;
+            float intendedDepth = shotType == 4 ? 2.7f : shotType == 3 ? 10.55f : 9.35f;
+            // Late/poor contact can leave the ball short, even on the hitter's
+            // own side. Better timing earns the intended court depth.
+            float depthQuality = Mathf.Clamp01((timing - 0.18f) / 0.62f);
+            float depth = Mathf.Lerp(-2.0f, intendedDepth, depthQuality);
             Vector3 target = new Vector3(aim, 0f, depth);
             float chargedPower = Mathf.Lerp(0.90f, 1.10f, charge);
             float contactPenalty = Mathf.Lerp(0.82f, 1.08f, timing);
@@ -929,8 +943,13 @@ namespace VirtuaTennis.UnityPort.Unity
             _chargingShot = 0;
             _shotReadiness = 0f;
             _shotCharge = 0f;
+            _chargingAimX = 0f;
             _mobileChargingShot = 0;
             _mobileShotCharge = 0f;
+            _mobileChargingAimX = 0f;
+            _pendingShotAimX = 0f;
+            _dropAimX = 0f;
+            _dropGestureTimer = 0f;
             _swingTimer = 0f;
             _cpuSwingTimer = 0f;
             _bounces = 0;
@@ -1116,8 +1135,12 @@ namespace VirtuaTennis.UnityPort.Unity
                     {
                         Vector2 delta = touch.position - _joystickOrigin;
                         float radius = Mathf.Max(54f, Screen.width * 0.075f);
-                        if (delta.y < -radius * 0.72f && Mathf.Abs(delta.x) < radius * 1.15f)
+                        if (delta.y < -radius * 0.72f)
+                        {
                             _dropGestureTimer = 0.75f;
+                            _dropAimX = Mathf.Abs(delta.x) < radius * 0.18f
+                                ? 0f : Mathf.Sign(delta.x);
+                        }
                         _movementFingerId = -1;
                         _touchMove = Vector2.zero;
                     }
@@ -1159,7 +1182,17 @@ namespace VirtuaTennis.UnityPort.Unity
                     _joystickCurrent.y - _joystickOrigin.y < -swipeRadius * 0.72f;
                 bool deliberateDrop = shotType == 2 && (_dropGestureTimer > 0f || activeDownSwipe);
                 _mobileChargingShot = deliberateDrop ? 4 : shotType;
-                if (deliberateDrop) _dropGestureTimer = 0f;
+                _mobileChargingAimX = deliberateDrop
+                    ? (activeDownSwipe
+                        ? Mathf.Abs(_joystickCurrent.x - _joystickOrigin.x) < swipeRadius * 0.18f
+                            ? 0f : Mathf.Sign(_joystickCurrent.x - _joystickOrigin.x)
+                        : _dropAimX)
+                    : _movementInputX;
+                if (deliberateDrop)
+                {
+                    _dropGestureTimer = 0f;
+                    _dropAimX = 0f;
+                }
                 _mobileShotCharge = 0f;
             }
         }
