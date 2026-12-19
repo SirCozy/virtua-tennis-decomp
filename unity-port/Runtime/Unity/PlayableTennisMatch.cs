@@ -561,17 +561,14 @@ namespace VirtuaTennis.UnityPort.Unity
             _bounces = 0;
             _rallyHits++;
             float aim = Mathf.Clamp(_movementInputX * 2.1f + UnityEngine.Random.Range(-0.65f, 0.65f), -3.85f, 3.85f);
-            float depth = shotType == 3 ? 7.0f : 9.4f + _movementInputZ * 1.0f;
-            Vector3 target = new Vector3(aim, 0, depth);
-            Vector3 origin = _ball.position;
-            Vector3 horizontal = new Vector3(target.x - origin.x, 0, target.z - origin.z).normalized;
-            float chargedPower = Mathf.Lerp(0.82f, 1.18f, charge);
-            float contactPenalty = Mathf.Lerp(0.78f, 1.08f, timing);
-            float speed = (shotType == 2 ? 13.8f : shotType == 3 ? 12.6f : 15.8f) * chargedPower * contactPenalty;
-            float lift = shotType == 3 ? 11.2f : shotType == 2 ? 6.6f : 8.0f;
-            _ballVelocity = horizontal * speed + Vector3.up * lift;
-            _ballSpin = shotType == 2 ? Mathf.Sign(aim - origin.x) * (2.4f + charge * 1.8f) : 0.12f;
+            float depth = shotType == 3 ? 10.55f : 9.35f + _movementInputZ * 0.8f;
+            Vector3 target = new Vector3(aim, 0f, depth);
+            float chargedPower = Mathf.Lerp(0.90f, 1.10f, charge);
+            float contactPenalty = Mathf.Lerp(0.82f, 1.08f, timing);
+            float lift = shotType == 3 ? 10.8f : shotType == 2 ? 6.7f : 8.0f;
+            _ballSpin = shotType == 2 ? Mathf.Sign(aim - _ball.position.x) * (2.4f + charge * 1.8f) : 0.12f;
             _ballTopspin = shotType == 1 ? 4.2f + charge * 3.0f : shotType == 2 ? 0.35f : 0f;
+            LaunchBallAt(target, lift, chargedPower * contactPenalty);
             if (shotType == 1) _status = "TOPSPIN";
             else if (shotType == 2) _status = "SLICE";
             else _status = "LOB";
@@ -590,14 +587,29 @@ namespace VirtuaTennis.UnityPort.Unity
             float openSide = _player.position.x >= 0f ? -1f : 1f;
             float targetX = Mathf.Clamp(openSide * UnityEngine.Random.Range(2.0f, 3.7f) +
                                         UnityEngine.Random.Range(-0.45f, 0.45f), -3.85f, 3.85f);
-            Vector3 target = new Vector3(targetX, 0f, UnityEngine.Random.Range(-10.5f, -6.2f));
-            Vector3 horizontal = new Vector3(target.x - _ball.position.x, 0, target.z - _ball.position.z).normalized;
-            float cpuShotSpeed = UnityEngine.Random.Range(14.5f, 17.2f);
-            float cpuLift = UnityEngine.Random.Range(7.3f, 9.0f);
-            _ballVelocity = horizontal * cpuShotSpeed + Vector3.up * cpuLift;
-            _ballSpin = UnityEngine.Random.Range(-2.2f, 2.2f);
-            _ballTopspin = UnityEngine.Random.Range(0.4f, 2.6f);
+            bool playerDeep = _player.position.z < -9.7f;
+            bool playerNearNet = _player.position.z > -3.0f;
+            int cpuShot = playerNearNet ? 3 : playerDeep && UnityEngine.Random.value < 0.35f ? 2 : UnityEngine.Random.Range(0, 2);
+            float targetDepth = cpuShot == 3 ? -10.8f : cpuShot == 2 ? -6.0f : UnityEngine.Random.Range(-10.7f, -9.0f);
+            Vector3 target = new Vector3(targetX, 0f, targetDepth);
+            float cpuLift = cpuShot == 3 ? 10.9f : cpuShot == 2 ? 6.4f : UnityEngine.Random.Range(7.4f, 8.4f);
+            _ballSpin = cpuShot == 1 ? UnityEngine.Random.Range(-3.0f, 3.0f) : 0.1f;
+            _ballTopspin = cpuShot == 0 ? UnityEngine.Random.Range(2.0f, 3.4f) : cpuShot == 1 ? 0.25f : 0f;
+            LaunchBallAt(target, cpuLift, UnityEngine.Random.Range(0.94f, 1.04f));
             _status = "CPU RETURN";
+        }
+
+        private void LaunchBallAt(Vector3 target, float lift, float speedScale)
+        {
+            // Solve horizontal velocity from the intended landing point and
+            // ballistic flight time instead of relying on a fixed speed.
+            float verticalAcceleration = Mathf.Max(1f, _gravity + _ballTopspin);
+            float height = Mathf.Max(0.05f, _ball.position.y - 0.12f);
+            float flightTime = (lift + Mathf.Sqrt(lift * lift + 2f * verticalAcceleration * height)) /
+                               verticalAcceleration;
+            flightTime = Mathf.Max(0.2f, flightTime);
+            Vector3 horizontalDistance = new Vector3(target.x - _ball.position.x, 0f, target.z - _ball.position.z);
+            _ballVelocity = horizontalDistance / flightTime * speedScale + Vector3.up * lift;
         }
 
         private void AwardPoint(string reason)
