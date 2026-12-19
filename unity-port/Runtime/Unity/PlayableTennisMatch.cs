@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using VirtuaTennis.UnityPort.Rules;
 
 namespace VirtuaTennis.UnityPort.Unity
 {
@@ -411,12 +412,14 @@ namespace VirtuaTennis.UnityPort.Unity
                     int courtSide = _serveFromDeuceCourt ? -1 : 1;
                     int expectedWorldSide = _lastHitterWasPlayer ? courtSide : -courtSide;
                     bool diagonalBox = expectedWorldSide * _ball.position.x >= -0.0275f;
-                    if (!receiverSide || !insideServiceBox || !diagonalBox)
+                    bool legalServeLanding = TennisServeRules.IsLegalLanding(
+                        receiverSide, insideServiceBox, diagonalBox);
+                    if (!legalServeLanding)
                     {
                         HandleServeFault("FAULT");
                         return;
                     }
-                    if (_serveNetTouched)
+                    if (TennisServeRules.ShouldReplayLet(_isServe, _serveNetTouched, legalServeLanding))
                     {
                         _ballLive = false;
                         _serving = true;
