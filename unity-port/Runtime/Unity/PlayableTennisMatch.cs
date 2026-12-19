@@ -648,7 +648,8 @@ namespace VirtuaTennis.UnityPort.Unity
                 {
                     held = (_chargingShot == 1 && Input.GetKey(KeyCode.J)) ||
                            (_chargingShot == 2 && Input.GetKey(KeyCode.K)) ||
-                           (_chargingShot == 3 && Input.GetKey(KeyCode.L));
+                           (_chargingShot == 3 && Input.GetKey(KeyCode.L)) ||
+                           (_chargingShot == 4 && Input.GetKey(KeyCode.I));
                 }
                 catch (InvalidOperationException) { }
                 if (held) _shotCharge = Mathf.Min(1f, _shotCharge + dt * 0.9f);
@@ -685,6 +686,7 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void ResolvePendingShot(float dt)
         {
+            if (_pointEnding) { _pendingShotTimer = 0f; return; }
             if (_pendingShotTimer <= 0f) return;
             _pendingShotTimer -= dt;
             if (_pendingShotTimer > 0f) return;
@@ -777,6 +779,7 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             if (_pointEnding) return;
             _pointEnding = true;
+            _pendingShotTimer = 0f;
             _pointEndElapsed = 0f;
             _pointAnnouncementTimer = PointAnnouncementDuration;
             bool playerWon = TennisScoringRules.IsPlayerPointWinner(reason, _lastHitterWasPlayer);
