@@ -648,7 +648,8 @@ namespace VirtuaTennis.UnityPort.Unity
                 {
                     held = (_chargingShot == 1 && Input.GetKey(KeyCode.J)) ||
                            (_chargingShot == 2 && Input.GetKey(KeyCode.K)) ||
-                           (_chargingShot == 3 && Input.GetKey(KeyCode.L));
+                           (_chargingShot == 3 && Input.GetKey(KeyCode.L)) ||
+                           (_chargingShot == 4 && Input.GetKey(KeyCode.K));
                 }
                 catch (InvalidOperationException) { }
                 if (held) _shotCharge = Mathf.Min(1f, _shotCharge + dt * 0.9f);
@@ -983,7 +984,7 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             if (_mobileChargingShot == 0)
             {
-                _mobileChargingShot = shotType;
+                _mobileChargingShot = shotType == 2 && _movementInputZ > 0.55f ? 4 : shotType;
                 _mobileShotCharge = 0f;
             }
         }
