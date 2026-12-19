@@ -315,15 +315,25 @@ namespace VirtuaTennis.UnityPort.Unity
             if (!_ballLive) return;
             // Lightweight spin model: topspin dips and kicks forward, while slice
             // bends laterally and loses horizontal speed through the bounce.
+            Vector3 previousBallPosition = _ball.position;
             _ballVelocity.x += _ballSpin * dt;
             _ballVelocity.y -= _gravity * dt;
             _ball.position += _ballVelocity * dt;
 
-            if (_ball.position.z > -0.18f && _ball.position.z < 0.18f &&
-                _ball.position.y < NetHeight && _ball.position.y > 0.12f)
+            // Test the segment crossing the net plane instead of checking only
+            // the final frame position. This prevents fast shots tunnelling
+            // through the net between rendered frames.
+            float netDeltaZ = _ball.position.z - previousBallPosition.z;
+            if (Mathf.Abs(netDeltaZ) > 0.0001f &&
+                previousBallPosition.z * _ball.position.z <= 0f)
             {
-                AwardPoint("NET");
-                return;
+                float crossing = Mathf.Clamp01(-previousBallPosition.z / netDeltaZ);
+                float crossingHeight = Mathf.Lerp(previousBallPosition.y, _ball.position.y, crossing);
+                if (crossingHeight < NetHeight && crossingHeight > 0.12f)
+                {
+                    AwardPoint("NET");
+                    return;
+                }
             }
 
             if (_ball.position.y <= 0.12f)
