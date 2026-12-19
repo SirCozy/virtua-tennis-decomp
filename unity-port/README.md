@@ -31,7 +31,7 @@ This directory is the Unity-port workspace for this fork. The original Dreamcast
 - GitHub Actions workflow that builds the validation project and runs deterministic smoke tests on changes to this port.
 
 ### Not yet complete
-- Original bounce table extraction and exact surface-mode selector mapping.
+- Original bounce table extraction; the match-flag portion of surface-mode selection is now ported, while the configured mode source at `0x8C1891E8` still needs integration.
 - Original reach-profile table contents at `0x8C105FE0` and exact `vecLineCrossXZ` adapter.
 - Exact caller argument/base relationship for the ball record.
 - Unity adapters for `netHitBall`, `lineJudgeCall`, and `seFootSlide`.
