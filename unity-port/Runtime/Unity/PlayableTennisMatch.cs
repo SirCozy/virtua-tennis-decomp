@@ -100,6 +100,7 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void Start()
         {
+            if (Application.isMobilePlatform) Screen.orientation = ScreenOrientation.LandscapeLeft;
             Application.targetFrameRate = 60;
             _generatedRoot = new GameObject("E-TENNIS Generated Match Scene").transform;
             _generatedRoot.SetParent(transform, false);
@@ -112,15 +113,15 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void Update()
         {
+            float dt = Mathf.Min(Time.deltaTime, 0.04f);
+            ReadMobileTouchInput(dt);
             if (_gameOver)
             {
                 if (SafeKeyDown(KeyCode.Return)) ResetMatch();
                 return;
             }
 
-            float dt = Mathf.Min(Time.deltaTime, 0.04f);
             _hitCooldown = Mathf.Max(0, _hitCooldown - dt);
-            ReadMobileTouchInput(dt);
             ReadMovement(dt);
             UpdateSwingAnimation(dt);
             if (_pointAnnouncementTimer > 0f) _pointAnnouncementTimer = Mathf.Max(0f, _pointAnnouncementTimer - dt);
@@ -1081,6 +1082,12 @@ namespace VirtuaTennis.UnityPort.Unity
 
                     if (touch.phase == TouchPhase.Began)
                     {
+                        if (_gameOver)
+                        {
+                            if (new Rect(Screen.width * 0.5f - 90f, Screen.height * 0.5f, 180f, 52f).Contains(guiPosition))
+                                ResetMatch();
+                            continue;
+                        }
                         if (topSpin.Contains(guiPosition)) BeginMobileCharge(1);
                         else if (slice.Contains(guiPosition)) BeginMobileCharge(2);
                         else if (lob.Contains(guiPosition)) BeginMobileCharge(3);
@@ -1147,7 +1154,10 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             if (_mobileChargingShot == 0)
             {
-                bool deliberateDrop = shotType == 2 && _dropGestureTimer > 0f;
+                float swipeRadius = Mathf.Max(54f, Screen.width * 0.075f);
+                bool activeDownSwipe = _movementFingerId >= 0 &&
+                    _joystickCurrent.y - _joystickOrigin.y < -swipeRadius * 0.72f;
+                bool deliberateDrop = shotType == 2 && (_dropGestureTimer > 0f || activeDownSwipe);
                 _mobileChargingShot = deliberateDrop ? 4 : shotType;
                 if (deliberateDrop) _dropGestureTimer = 0f;
                 _mobileShotCharge = 0f;
