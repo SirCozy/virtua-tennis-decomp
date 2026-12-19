@@ -110,3 +110,17 @@ Port only this dependency closure first:
 6. Unity adapters for input, transforms, animation, court/net collision, and audio events.
 
 Do not port the remaining menu, career, replay, Dreamcast SDK, renderer, storage, or hardware code to reach the first rally. Those are outside the first playable dependency closure.
+
+
+### Additional source inspection: arm/racket reach pose
+
+`playerSolveArmReach` is defined in `src/gen_sv.c` (address `0x8C027794`). The body confirms this is primarily a character-pose/arm-reach solver, not the ball-contact decision itself:
+
+- It reads player state flags at `0xB60` and updates the reach/pose fields around `0xC7C–0xC8C`.
+- It selects a target point from current player/ball-related state and, in one branch, scans the original reach-point table at `0x8C294670`, using the current table limit at `0x8C295480`.
+- It uses the original motion-bone and matrix stack routines (`motionRootBone`, `motionBone`, `nlPushMatrix`, `nlLoadMatrix`, `nlCalcPoint`) to derive arm/racket pose coordinates.
+- It recursively evaluates up to four reach modes by calling itself with the mode argument incremented.
+
+This should be split in Unity into a source-derived reach-target/pose calculation and an Animator/rig adapter. Do not copy the Dreamcast matrix stack into the gameplay core, and do not mistake this function for `racketHitCheck`. Its reach table and motion data still need to be decoded before a parity claim is possible.
+
+`cpuSglMove` is declared in `src/gen_sw.c` but its implementation is not in that file. Its movement decision body and the `cpuReachPoint` helper remain unresolved; no replacement algorithm has been added.
