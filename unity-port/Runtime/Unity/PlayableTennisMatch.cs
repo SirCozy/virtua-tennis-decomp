@@ -210,6 +210,7 @@ namespace VirtuaTennis.UnityPort.Unity
             foreach (Camera existingCamera in FindObjectsOfType<Camera>()) existingCamera.enabled = false;
             foreach (AudioListener existingListener in FindObjectsOfType<AudioListener>()) existingListener.enabled = false;
             var go = new GameObject("Match Camera");
+            go.tag = "MainCamera";
             go.transform.SetParent(_generatedRoot, false);
             _camera = go.AddComponent<Camera>();
             go.AddComponent<AudioListener>();
