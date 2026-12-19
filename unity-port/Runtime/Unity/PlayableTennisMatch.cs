@@ -66,6 +66,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private float _shotCharge;
         private bool _shotWasCharged;
         private float _swingTimer;
+        private float _cpuSwingTimer;
         private float _movementInputX, _movementInputZ;
         private bool _lastHitterWasPlayer = true;
         private bool _recoverAfterShot;
@@ -257,9 +258,14 @@ namespace VirtuaTennis.UnityPort.Unity
         private void UpdateSwingAnimation(float dt)
         {
             if (_swingTimer > 0f) _swingTimer = Mathf.Max(0f, _swingTimer - dt);
-            if (_playerRacket == null) return;
-            float swing = _swingTimer > 0f ? Mathf.Sin((1f - _swingTimer / 0.22f) * Mathf.PI) : 0f;
-            _playerRacket.localRotation = Quaternion.Euler(90f + swing * 105f, 0f, 18f + swing * 35f);
+            float playerSwing = _swingTimer > 0f ? Mathf.Sin((1f - _swingTimer / 0.22f) * Mathf.PI) : 0f;
+            if (_playerRacket != null)
+                _playerRacket.localRotation = Quaternion.Euler(90f + playerSwing * 105f, 0f, 18f + playerSwing * 35f);
+
+            if (_cpuSwingTimer > 0f) _cpuSwingTimer = Mathf.Max(0f, _cpuSwingTimer - dt);
+            float cpuSwing = _cpuSwingTimer > 0f ? Mathf.Sin((1f - _cpuSwingTimer / 0.22f) * Mathf.PI) : 0f;
+            if (_cpuRacket != null)
+                _cpuRacket.localRotation = Quaternion.Euler(90f - cpuSwing * 95f, 0f, 18f - cpuSwing * 30f);
         }
 
         private void UpdateCpu(float dt)
@@ -433,6 +439,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private void CpuReturn()
         {
             _lastHitterWasPlayer = false;
+            _cpuSwingTimer = 0.22f;
             _cpuThink = 0.55f;
             _bounces = 0;
             _rallyHits++;
