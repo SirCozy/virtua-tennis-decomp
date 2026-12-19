@@ -68,6 +68,8 @@ namespace VirtuaTennis.UnityPort.Unity
         private float _movementInputX, _movementInputZ;
         private bool _lastHitterWasPlayer = true;
         private bool _recoverAfterShot;
+        private int _mobileChargingShot;
+        private float _mobileShotCharge;
 
         private void Start()
         {
@@ -96,6 +98,7 @@ namespace VirtuaTennis.UnityPort.Unity
 
             if (SafeKeyDown(KeyCode.Space) && _serving) Serve();
             ReadShotInput(dt);
+            if (_mobileChargingShot != 0) _mobileShotCharge = Mathf.Min(1f, _mobileShotCharge + dt * 0.9f);
         }
 
         private void BuildMaterials()
@@ -518,9 +521,18 @@ namespace VirtuaTennis.UnityPort.Unity
             float bw = Mathf.Clamp(Screen.width * 0.17f, 112, 160);
             float bh = 48;
             float y = Screen.height - bh - 52;
-            if (GUI.Button(new Rect(Screen.width - bw * 3 - 42, y, bw, bh), "TOPSPIN", _buttonStyle)) TryPlayerHit(1, 0.65f);
-            if (GUI.Button(new Rect(Screen.width - bw * 2 - 30, y, bw, bh), "SLICE", _buttonStyle)) TryPlayerHit(2, 0.45f);
-            if (GUI.Button(new Rect(Screen.width - bw - 18, y, bw, bh), "LOB", _buttonStyle)) TryPlayerHit(3, 0.55f);
+            if (GUI.RepeatButton(new Rect(Screen.width - bw * 3 - 42, y, bw, bh), "TOPSPIN", _buttonStyle))
+                BeginMobileCharge(1);
+            if (GUI.RepeatButton(new Rect(Screen.width - bw * 2 - 30, y, bw, bh), "SLICE", _buttonStyle))
+                BeginMobileCharge(2);
+            if (GUI.RepeatButton(new Rect(Screen.width - bw - 18, y, bw, bh), "LOB", _buttonStyle))
+                BeginMobileCharge(3);
+            if (_mobileChargingShot != 0 && Event.current.type == EventType.MouseUp)
+            {
+                TryPlayerHit(_mobileChargingShot, _mobileShotCharge);
+                _mobileChargingShot = 0;
+                _mobileShotCharge = 0f;
+            }
             if (_serving && GUI.Button(new Rect(Screen.width - bw - 18, y - 58, bw, bh), "SERVE", _buttonStyle)) Serve();
             _touchMove = Vector2.zero;
             float padX = 18f, padY = Screen.height - 178f, pad = 48f;
@@ -529,6 +541,15 @@ namespace VirtuaTennis.UnityPort.Unity
             if (GUI.RepeatButton(new Rect(padX, padY + pad, pad, pad), "←", _buttonStyle)) _touchMove.x -= 1f;
             if (GUI.RepeatButton(new Rect(padX + pad * 2, padY + pad, pad, pad), "→", _buttonStyle)) _touchMove.x += 1f;
             if (_gameOver && GUI.Button(new Rect(Screen.width * 0.5f - 90, Screen.height * 0.5f, 180, 52), "PLAY AGAIN", _buttonStyle)) ResetMatch();
+        }
+
+        private void BeginMobileCharge(int shotType)
+        {
+            if (_mobileChargingShot == 0)
+            {
+                _mobileChargingShot = shotType;
+                _mobileShotCharge = 0f;
+            }
         }
 
         private static bool SafeKeyDown(KeyCode key)
