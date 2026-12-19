@@ -80,7 +80,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private float _mobileChargingAimX;
         private float _pendingShotAimX;
         private float _dropAimX;
-        private float _swingTimer;
+        private readonly VirtuaTennis.UnityPort.Gameplay.SwingController _playerSwing = new VirtuaTennis.UnityPort.Gameplay.SwingController();
         private float _cpuSwingTimer;
         private float _movementInputX, _movementInputZ;
         private bool _lastHitterWasPlayer = true;
@@ -340,8 +340,8 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void UpdateSwingAnimation(float dt)
         {
-            if (_swingTimer > 0f) _swingTimer = Mathf.Max(0f, _swingTimer - dt);
-            float playerSwing = _swingTimer > 0f ? Mathf.Sin((1f - _swingTimer / 0.22f) * Mathf.PI) : 0f;
+            _playerSwing.Tick(dt);
+            float playerSwing = _playerSwing.IsActive ? Mathf.Sin(_playerSwing.Progress * Mathf.PI) : 0f;
             if (_playerRacket != null)
                 _playerRacket.localRotation = Quaternion.Euler(90f + playerSwing * 105f, 0f, 18f + playerSwing * 35f);
 
@@ -735,10 +735,10 @@ namespace VirtuaTennis.UnityPort.Unity
             // The player has committed to a swing. Do not silently discard it
             // just because the athlete is out of reach; ResolvePendingShot owns
             // the actual contact test and reports a genuine swing-and-miss.
+            if (!_playerSwing.Begin(shotType)) return;
             _pendingShotType = shotType;
             _pendingShotCharge = charge;
-            _pendingShotTimer = 0.055f;
-            _swingTimer = 0.22f;
+            _pendingShotTimer = 0.24f;
         }
 
         private void ResolvePendingShot(float dt)
@@ -749,9 +749,19 @@ namespace VirtuaTennis.UnityPort.Unity
                 _pendingShotAimX = 0f;
                 return;
             }
-            if (_pendingShotTimer <= 0f) return;
-            _pendingShotTimer -= dt;
-            if (_pendingShotTimer > 0f) return;
+            if (_pendingShotType == 0) return;
+            if (!_playerSwing.IsContactWindow)
+            {
+                _pendingShotTimer = Mathf.Max(0f, _pendingShotTimer - dt);
+                if (_pendingShotTimer <= 0f)
+                {
+                    _pendingShotType = 0;
+                    _pendingShotAimX = 0f;
+                    _status = "SWING & MISS";
+                }
+                return;
+            }
+            _pendingShotTimer = 0f;
 
             int shotType = _pendingShotType;
             float charge = _pendingShotCharge;
@@ -808,7 +818,6 @@ namespace VirtuaTennis.UnityPort.Unity
             else if (shotType == 2) _status = "SLICE";
             else if (shotType == 3) _status = "LOB";
             else _status = "DROP SHOT";
-            _swingTimer = 0.22f;
         }
 
         private void CpuReturn()
@@ -962,7 +971,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _pendingShotAimX = 0f;
             _dropAimX = 0f;
             _dropGestureTimer = 0f;
-            _swingTimer = 0f;
+            _playerSwing.Reset();
             _cpuSwingTimer = 0f;
             _bounces = 0;
             _player.position = new Vector3(0, 0.95f, -9.4f);
