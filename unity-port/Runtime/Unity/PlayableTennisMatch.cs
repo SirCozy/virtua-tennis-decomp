@@ -41,9 +41,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private Vector3 _ballVelocity;
         private float _ballSpin;
         private float _ballTopspin;
-        private Vector3 _lastBounce;
         private float _gravity = 17.5f;
-        private float _shotPower = 16f;
         private float _playerSpeed = 7.2f;
         private float _cpuSpeed = 5.4f;
         private float _hitCooldown;
@@ -70,7 +68,6 @@ namespace VirtuaTennis.UnityPort.Unity
         private Vector2 _touchMove;
         private int _chargingShot;
         private float _shotCharge;
-        private bool _shotWasCharged;
         private float _swingTimer;
         private float _cpuSwingTimer;
         private float _movementInputX, _movementInputZ;
@@ -370,7 +367,6 @@ namespace VirtuaTennis.UnityPort.Unity
             {
                 _ball.position = new Vector3(_ball.position.x, 0.12f, _ball.position.z);
                 _bounces++;
-                _lastBounce = _ball.position;
                 float bounceBoost = _ballTopspin > 0.1f ? 0.72f : 0.68f;
                 _ballVelocity.y = Mathf.Abs(_ballVelocity.y) * bounceBoost;
                 _ballVelocity.x *= 0.91f;
