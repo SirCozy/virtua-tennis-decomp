@@ -10,6 +10,8 @@ static class Program
     {
         Run("legal serve landing requires all court checks", LegalServeLandingRequiresAllChecks);
         Run("serve let replays only a legal net-touch serve", ServeLetReplaysOnlyLegalNetTouch);
+        Run("point attribution preserves current match behavior", PointAttributionPreservesCurrentBehavior);
+        Run("point display preserves standard and advantage scoring", PointDisplayPreservesCurrentBehavior);
         Run("null bounce table is rejected", NullBounceTableIsRejected);
         Run("unit-step trajectory records two bounces", UnitStepRecordsTwoBounces);
         Run("non-unit substep applies scaled gravity and decay", NonUnitStepUsesScaledIntegration);
@@ -54,6 +56,33 @@ static class Program
             "a clean serve must not be replayed as a let");
         Check(!TennisServeRules.ShouldReplayLet(false, true, true),
             "a rally shot touching the net is not a serve let");
+    }
+
+    private static void PointAttributionPreservesCurrentBehavior()
+    {
+        Check(!TennisScoringRules.IsPlayerPointWinner("NET", true),
+            "a player who hits into the net loses the point");
+        Check(TennisScoringRules.IsPlayerPointWinner("NET", false),
+            "a CPU net error awards the player the point");
+        Check(!TennisScoringRules.IsPlayerPointWinner("SHOT OUT", true),
+            "a player shot out awards the CPU the point");
+        Check(TennisScoringRules.IsPlayerPointWinner("DOUBLE FAULT", false),
+            "a CPU double fault awards the player the point");
+        Check(TennisScoringRules.IsPlayerPointWinner("YOU WIN", false),
+            "existing YOU-prefixed reasons award the player the point");
+        Check(!TennisScoringRules.IsPlayerPointWinner("CPU WINS", true),
+            "other reasons preserve the existing CPU-wins fallback");
+    }
+
+    private static void PointDisplayPreservesCurrentBehavior()
+    {
+        Check(TennisScoringRules.PointName(0, 0) == "0", "zero points display as 0");
+        Check(TennisScoringRules.PointName(1, 0) == "15", "one point displays as 15");
+        Check(TennisScoringRules.PointName(2, 0) == "30", "two points display as 30");
+        Check(TennisScoringRules.PointName(3, 0) == "40", "three points display as 40");
+        Check(TennisScoringRules.PointName(3, 3) == "40", "tied at 40 displays deuce");
+        Check(TennisScoringRules.PointName(4, 3) == "AD", "leading at deuce displays advantage");
+        Check(TennisScoringRules.PointName(3, 4) == "40", "trailing at deuce displays 40");
     }
 
     private static void NullBounceTableIsRejected()
