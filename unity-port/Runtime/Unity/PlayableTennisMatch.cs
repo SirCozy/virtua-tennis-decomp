@@ -656,9 +656,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private void AwardPoint(string reason)
         {
             _ballLive = false;
-            bool playerWon;
-            if (reason == "NET" || reason == "SHOT OUT" || reason == "DOUBLE FAULT") playerWon = !_lastHitterWasPlayer;
-            else playerWon = reason.StartsWith("YOU");
+            bool playerWon = TennisScoringRules.IsPlayerPointWinner(reason, _lastHitterWasPlayer);
             if (playerWon) _playerPoints++; else _cpuPoints++;
             _serveFromDeuceCourt = !_serveFromDeuceCourt;
             _lastPoint = reason;
@@ -859,19 +857,8 @@ namespace VirtuaTennis.UnityPort.Unity
             catch (InvalidOperationException) { return false; }
         }
 
-        private static string PointName(int points, int opponentPoints)
-        {
-            // Tennis scoring returns to deuce when both players reach 40.
-            if (points >= 3 && opponentPoints >= 3)
-            {
-                if (points == opponentPoints) return "40";
-                return points > opponentPoints ? "AD" : "40";
-            }
-            if (points == 0) return "0";
-            if (points == 1) return "15";
-            if (points == 2) return "30";
-            return "40";
-        }
+        private static string PointName(int points, int opponentPoints) =>
+            TennisScoringRules.PointName(points, opponentPoints);
 
         private void OnDestroy()
         {
