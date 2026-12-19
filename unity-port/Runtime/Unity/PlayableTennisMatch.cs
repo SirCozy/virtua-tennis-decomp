@@ -595,6 +595,15 @@ namespace VirtuaTennis.UnityPort.Unity
             ResetPoint(false);
         }
 
+        private void FinishMatch(bool playerWon)
+        {
+            _tieBreak = false;
+            _gameOver = true;
+            _ballLive = false;
+            _serving = false;
+            _status = playerWon ? "MATCH WON" : "MATCH LOST";
+        }
+
         private void ResetPoint(bool first)
         {
             _ballLive = false;
