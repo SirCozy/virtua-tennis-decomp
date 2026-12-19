@@ -76,6 +76,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private bool _lastHitterWasPlayer = true;
         private bool _isServe;
         private int _serveFaults;
+        private bool _serveNetTouched;
         private bool _serveFromDeuceCourt = true;
         private bool _recoverAfterShot;
         private int _mobileChargingShot;
@@ -376,9 +377,18 @@ namespace VirtuaTennis.UnityPort.Unity
                 float crossingHeight = Mathf.Lerp(previousBallPosition.y, _ball.position.y, crossing);
                 if (crossingHeight < NetHeight && crossingHeight > 0.12f)
                 {
-                    if (_isServe) HandleServeFault("SERVE NET");
-                    else AwardPoint("NET");
-                    return;
+                    if (_isServe && crossingHeight >= NetHeight - 0.12f)
+                    {
+                        // A serve that clips the tape and still lands in the
+                        // correct service box is replayed without adding a fault.
+                        _serveNetTouched = true;
+                    }
+                    else
+                    {
+                        if (_isServe) HandleServeFault("SERVE NET");
+                        else AwardPoint("NET");
+                        return;
+                    }
                 }
             }
 
@@ -404,6 +414,16 @@ namespace VirtuaTennis.UnityPort.Unity
                     if (!receiverSide || !insideServiceBox || !diagonalBox)
                     {
                         HandleServeFault("FAULT");
+                        return;
+                    }
+                    if (_serveNetTouched)
+                    {
+                        _ballLive = false;
+                        _serving = true;
+                        _serveNetTouched = false;
+                        _status = "LET - REPLAY SERVE";
+                        _serveTimer = 0.65f;
+                        Invoke(nameof(RetryServe), _serveTimer);
                         return;
                     }
                     _isServe = false;
@@ -473,6 +493,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _lastHitterWasPlayer = playerServer;
             _recoverAfterShot = playerServer;
             _isServe = true;
+            _serveNetTouched = false;
             int courtSide = _serveFromDeuceCourt ? -1 : 1;
             // The receiver faces the opposite direction, so the world-space
             // diagonal reverses when the server changes ends.
@@ -724,6 +745,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _recoverAfterShot = false;
             _lastHitterWasPlayer = true;
             _isServe = false;
+            _serveNetTouched = false;
             _serveFaults = 0;
             _pendingShotType = 0;
             _pendingShotTimer = 0f;
