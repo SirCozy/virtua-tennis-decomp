@@ -11,6 +11,9 @@ static class Program
         Run("unit-step trajectory records two bounces", UnitStepRecordsTwoBounces);
         Run("non-unit substep applies scaled gravity and decay", NonUnitStepUsesScaledIntegration);
         Run("reach sampler records the first ordinary interception", ReachSamplerRecordsCrossing);
+        Run("reach sampler prefers the source 25-to-28 height window", ReachSamplerPrefersHighWindow);
+        Run("reach sampler falls back to the 22-to-28 height window", ReachSamplerFallsBackToLowWindow);
+        Run("reach sampler rejects more than four players", ReachSamplerRejectsMoreThanFourPlayers);
         Console.WriteLine($"PASS: {_assertions} assertions");
         return 0;
     }
@@ -112,6 +115,70 @@ static class Program
         Check(players[0].InterceptionPosition == sample, "captured interception position should match the source sample");
         Check(players[0].InterceptionTime == 1, "elapsed interception time should be clamped to one");
         Check(players[0].SpecialReachTime == 1, "selected reach time should fall back to ordinary interception time");
+    }
+
+
+    private static void ReachSamplerPrefersHighWindow()
+    {
+        var player = new BallPlayerReachState
+        {
+            CourtSide = 1f,
+            PlayerDepth = 10f,
+            ReachReferenceDepth = 0f,
+            PlayerPosition = new Vector3(0f, 0f, 10f)
+        };
+        var players = new[] { player };
+        var sampler = new BallMoveReachSampler(players, new NoSpecialReachProfiles(), new FixedLineCrossing());
+        sampler.BeginFrame();
+
+        // The first sample qualifies for both windows. The second is closer,
+        // but qualifies only for the 22-to-28 window. The C final loop always
+        // selects the best 25-to-28 candidate when one exists.
+        var highWindow = new Vector3(0f, 26f, 20f);
+        var lowerWindow = new Vector3(0f, 24f, 10f);
+        sampler.ObserveSubstep(1, 0f, highWindow, Vector3.UnitZ, Vector3.UnitZ, 1);
+        sampler.ObserveSubstep(2, 0f, lowerWindow, Vector3.UnitZ, Vector3.UnitZ, 1);
+        sampler.Complete(Vector3.UnitZ, Vector3.Zero, Vector3.UnitZ);
+
+        Check(players[0].ReachPosition == highWindow,
+            "the 25-to-28 candidate must win even when the 22-to-28 candidate is closer");
+        Check(players[0].BounceAtReach == 1, "selected candidate must retain its bounce number");
+    }
+
+    private static void ReachSamplerFallsBackToLowWindow()
+    {
+        var player = new BallPlayerReachState
+        {
+            CourtSide = 1f,
+            PlayerDepth = 10f,
+            ReachReferenceDepth = 0f,
+            PlayerPosition = new Vector3(0f, 0f, 10f)
+        };
+        var players = new[] { player };
+        var sampler = new BallMoveReachSampler(players, new NoSpecialReachProfiles(), new FixedLineCrossing());
+        sampler.BeginFrame();
+
+        var lowWindow = new Vector3(0f, 24f, 10f);
+        sampler.ObserveSubstep(1, 0f, lowWindow, Vector3.UnitZ, Vector3.UnitZ, 2);
+        sampler.Complete(Vector3.UnitZ, Vector3.Zero, Vector3.UnitZ);
+
+        Check(players[0].ReachPosition == lowWindow,
+            "the 22-to-28 candidate must be selected when no 25-to-28 candidate exists");
+        Check(players[0].BounceAtReach == 2, "low-window candidate must retain its bounce number");
+    }
+
+    private static void ReachSamplerRejectsMoreThanFourPlayers()
+    {
+        var players = new BallPlayerReachState[5];
+        try
+        {
+            _ = new BallMoveReachSampler(players, new NoSpecialReachProfiles(), new FixedLineCrossing());
+            throw new Exception("Expected ArgumentOutOfRangeException.");
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            _assertions++;
+        }
     }
 
     private static void Check(bool condition, string message)
