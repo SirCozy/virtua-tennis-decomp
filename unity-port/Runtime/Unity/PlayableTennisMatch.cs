@@ -1,5 +1,6 @@
 #if UNITY_5_3_OR_NEWER
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace VirtuaTennis.UnityPort.Unity
@@ -28,7 +29,6 @@ namespace VirtuaTennis.UnityPort.Unity
         private Transform _player;
         private Transform _cpu;
         private Transform _ball;
-        private Transform _cameraRig;
         private Transform _playerRacket;
         private Transform _cpuRacket;
         private Vector3 _playerVelocity;
@@ -37,6 +37,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private float _sprintMultiplier = 1.28f;
         private Camera _camera;
         private Material _courtMat, _lineMat, _netMat, _playerMat, _cpuMat, _ballMat, _racketMat;
+        private readonly List<Material> _ownedMaterials = new List<Material>();
         private Vector3 _ballVelocity;
         private float _ballSpin;
         private float _ballTopspin;
@@ -125,11 +126,12 @@ namespace VirtuaTennis.UnityPort.Unity
             _racketMat = Mat(new Color(0.08f, 0.08f, 0.09f));
         }
 
-        private static Material Mat(Color color)
+        private Material Mat(Color color)
         {
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var material = new Material(shader);
             material.color = color;
+            _ownedMaterials.Add(material);
             return material;
         }
 
@@ -709,11 +711,12 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void OnDestroy()
         {
-            Destroy(_courtMat); Destroy(_lineMat); Destroy(_netMat);
-            Destroy(_playerMat); Destroy(_cpuMat); Destroy(_ballMat); Destroy(_racketMat);
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+                if (_ownedMaterials[i] != null) Destroy(_ownedMaterials[i]);
+            _ownedMaterials.Clear();
         }
 
-        private static void Cube(string name, Vector3 position, Vector3 scale, Material material)
+        private void Cube(string name, Vector3 position, Vector3 scale, Material material)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name; go.transform.position = position; go.transform.localScale = scale;
@@ -721,9 +724,9 @@ namespace VirtuaTennis.UnityPort.Unity
             go.GetComponent<Collider>().enabled = false;
         }
 
-        private static void Line(string name, Vector3 position, Vector3 scale) => Cube(name, position, scale, Mat(new Color(0.92f, 0.94f, 0.87f)));
+        private void Line(string name, Vector3 position, Vector3 scale) => Cube(name, position, scale, _lineMat);
 
-        private static void Cylinder(string name, Vector3 position, float radius, float height, Material material)
+        private void Cylinder(string name, Vector3 position, float radius, float height, Material material)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             go.name = name; go.transform.position = position; go.transform.localScale = new Vector3(radius * 2, height * 0.5f, radius * 2);
