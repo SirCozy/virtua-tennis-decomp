@@ -12,6 +12,16 @@ This directory is the Unity-port workspace for this fork. The original Dreamcast
 - Keep Unity-facing presentation (GameObjects, renderers, animation, audio, input) outside deterministic gameplay simulation wherever practical.
 - Do not add game-derived assets, disc data, executable data, or extracted game text to this repository.
 
+## Install into the Unity 6 project
+
+This directory is also a Unity Package Manager (UPM) package. In Unity, open **Window → Package Management → Package Manager**, choose **Add package from git URL**, and enter:
+
+`https://github.com/SirCozy/virtua-tennis-decomp.git?path=/unity-port#unity-port/csharp`
+
+The package exposes the engine-independent gameplay core under `Runtime/` and a small Unity transform/vector adapter under `Runtime/Unity/`. The standalone validation project remains outside the runtime assembly. The adapter intentionally does not use Rigidbody; the deterministic C# ball simulation remains authoritative and Unity only receives the resulting transform position.
+
+This makes the port available to the Unity project without copying files manually. It does not yet create a playable match: bounce/reach data, player movement, racket contact, CPU logic, scoring, and match orchestration still need to be ported and wired.
+
 ## Source dependency audit
 
 See [Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.md](Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.md) for the original gameplay call graph and a concrete Dreamcast-to-Unity replacement map. The audit confirms that the first playable rally depends on a small gameplay closure, not a port of all 614 reconstructed C source units. The next port targets are player movement, racket contact, CPU chase/prediction, then serve/scoring/match flow. Dreamcast SDK, PowerVR rendering, Maple input, GD-ROM, VMU, and audio hardware are adapters or out-of-scope systems, not code to carry into Unity.
