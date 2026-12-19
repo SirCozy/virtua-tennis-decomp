@@ -39,6 +39,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private Material _courtMat, _lineMat, _netMat, _playerMat, _cpuMat, _ballMat, _racketMat;
         private Vector3 _ballVelocity;
         private float _ballSpin;
+        private float _ballTopspin;
         private Vector3 _lastBounce;
         private float _gravity = 17.5f;
         private float _shotPower = 16f;
@@ -341,7 +342,9 @@ namespace VirtuaTennis.UnityPort.Unity
             // bends laterally and loses horizontal speed through the bounce.
             Vector3 previousBallPosition = _ball.position;
             _ballVelocity.x += _ballSpin * dt;
-            _ballVelocity.y -= _gravity * dt;
+            // Topspin adds downward acceleration during flight; slice instead
+            // bends the ball laterally through _ballSpin.
+            _ballVelocity.y -= (_gravity + _ballTopspin) * dt;
             _ball.position += _ballVelocity * dt;
 
             // Test the segment crossing the net plane instead of checking only
@@ -365,11 +368,12 @@ namespace VirtuaTennis.UnityPort.Unity
                 _ball.position = new Vector3(_ball.position.x, 0.12f, _ball.position.z);
                 _bounces++;
                 _lastBounce = _ball.position;
-                float bounceBoost = _ballSpin < -0.1f ? 0.82f : _ballSpin > 0.1f ? 0.74f : 0.68f;
+                float bounceBoost = _ballTopspin > 0.1f ? 0.72f : 0.68f;
                 _ballVelocity.y = Mathf.Abs(_ballVelocity.y) * bounceBoost;
                 _ballVelocity.x *= 0.91f;
-                _ballVelocity.z *= _ballSpin < -0.1f ? 1.04f : 0.91f;
+                _ballVelocity.z *= _ballTopspin > 0.1f ? 1.10f : 0.91f;
                 _ballSpin *= 0.38f;
+                _ballTopspin *= 0.28f;
 
                 bool onPlayerSide = _ball.position.z < 0;
                 bool inCourt = Mathf.Abs(_ball.position.x) <= CourtHalfWidth && Mathf.Abs(_ball.position.z) <= Baseline;
@@ -416,6 +420,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _ball.position = start;
             float side = server.x < 0 ? 1f : -1f;
             _ballSpin = 0f;
+            _ballTopspin = 0f;
             _ballVelocity = new Vector3(side * 1.5f, 8.3f, playerServer ? 16.2f : -16.2f);
             _status = playerServer ? "YOUR SERVE" : "CPU SERVE";
         }
@@ -482,7 +487,8 @@ namespace VirtuaTennis.UnityPort.Unity
             float speed = (shotType == 2 ? 13.8f : shotType == 3 ? 12.6f : 15.8f) * chargedPower * contactPenalty;
             float lift = shotType == 3 ? 11.2f : shotType == 2 ? 6.6f : 8.0f;
             _ballVelocity = horizontal * speed + Vector3.up * lift;
-            _ballSpin = shotType == 1 ? -3.2f - charge * 2.4f : shotType == 2 ? 2.0f + charge * 1.5f : 0.15f;
+            _ballSpin = shotType == 2 ? Mathf.Sign(aim - origin.x) * (2.4f + charge * 1.8f) : 0.12f;
+            _ballTopspin = shotType == 1 ? 4.2f + charge * 3.0f : shotType == 2 ? 0.35f : 0f;
             if (shotType == 1) _status = "TOPSPIN";
             else if (shotType == 2) _status = "SLICE";
             else _status = "LOB";
@@ -506,7 +512,8 @@ namespace VirtuaTennis.UnityPort.Unity
             float cpuShotSpeed = UnityEngine.Random.Range(14.5f, 17.2f);
             float cpuLift = UnityEngine.Random.Range(7.3f, 9.0f);
             _ballVelocity = horizontal * cpuShotSpeed + Vector3.up * cpuLift;
-            _ballSpin = UnityEngine.Random.Range(-1.8f, 1.8f);
+            _ballSpin = UnityEngine.Random.Range(-2.2f, 2.2f);
+            _ballTopspin = UnityEngine.Random.Range(0.4f, 2.6f);
             _status = "CPU RETURN";
         }
 
@@ -571,6 +578,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _ball.position = _player.position + new Vector3(0.5f, 1.1f, 0);
             _ballVelocity = Vector3.zero;
             _ballSpin = 0f;
+            _ballTopspin = 0f;
             _status = first ? "YOUR SERVE" : "NEXT POINT";
         }
 
