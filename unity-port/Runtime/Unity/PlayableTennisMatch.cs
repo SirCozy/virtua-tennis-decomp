@@ -48,6 +48,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private float _serveTimer;
         private float _cpuServeTimer;
         private bool _playerServing = true;
+        private int _cameraMode;
         private float _cpuThink;
         private int _bounces;
         private int _playerPoints;
@@ -101,6 +102,7 @@ namespace VirtuaTennis.UnityPort.Unity
             UpdateBall(dt);
 
             if (SafeKeyDown(KeyCode.Space) && _serving && _playerServing) Serve();
+            if (SafeKeyDown(KeyCode.C)) CycleCamera();
             if (_cpuServeTimer > 0f)
             {
                 _cpuServeTimer -= dt;
@@ -255,11 +257,33 @@ namespace VirtuaTennis.UnityPort.Unity
             if (_camera == null || _player == null) return;
             float focusX = _ballLive ? Mathf.Lerp(_player.position.x, _ball.position.x, 0.42f) : _player.position.x * 0.22f;
             float focusY = _ballLive ? Mathf.Clamp(_ball.position.y * 0.10f, 0f, 1.25f) : 0f;
-            Vector3 desired = new Vector3(Mathf.Clamp(focusX * 0.48f, -2.4f, 2.4f), 15.5f + focusY, -24.5f);
+            Vector3 desired;
+            Vector3 look;
+            if (_cameraMode == 1)
+            {
+                desired = new Vector3(Mathf.Clamp(focusX * 0.3f, -1.5f, 1.5f), 23f + focusY, -29f);
+                look = new Vector3(focusX * 0.2f, 0.4f + focusY * 0.35f, 0.5f);
+            }
+            else if (_cameraMode == 2)
+            {
+                desired = new Vector3(-24f, 12.5f + focusY, 0f);
+                look = new Vector3(focusX * 0.15f, 0.8f + focusY * 0.3f, 0f);
+            }
+            else
+            {
+                desired = new Vector3(Mathf.Clamp(focusX * 0.48f, -2.4f, 2.4f), 15.5f + focusY, -24.5f);
+                look = new Vector3(focusX * 0.25f, 0.7f + focusY * 0.55f, 0.8f);
+            }
             _camera.transform.position = Vector3.Lerp(_camera.transform.position, desired, Time.deltaTime * 2.8f);
-            Vector3 look = new Vector3(focusX * 0.25f, 0.7f + focusY * 0.55f, 0.8f);
             _camera.transform.rotation = Quaternion.Slerp(_camera.transform.rotation,
                 Quaternion.LookRotation(look - _camera.transform.position), Time.deltaTime * 2.2f);
+        }
+
+        private void CycleCamera()
+        {
+            _cameraMode = (_cameraMode + 1) % 3;
+            _status = _cameraMode == 0 ? "BASELINE CAMERA" :
+                      _cameraMode == 1 ? "HIGH COURT CAMERA" : "SIDE CAMERA";
         }
 
         private void UpdateSwingAnimation(float dt)
@@ -575,7 +599,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_shotCharge * 100f) + "%", _scoreStyle);
             else if (_mobileChargingShot != 0)
                 GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_mobileShotCharge * 100f) + "%", _scoreStyle);
-            GUI.Label(new Rect(18, Screen.height - 32, 720, 24), "MOVE: WASD / ARROWS   SHIFT: SPRINT   HOLD J: TOPSPIN   HOLD K: SLICE   HOLD L: LOB   SPACE: SERVE", _hintStyle);
+            GUI.Label(new Rect(18, Screen.height - 32, 720, 24), "MOVE: WASD / ARROWS   SHIFT: SPRINT   HOLD J: TOPSPIN   HOLD K: SLICE   HOLD L: LOB   SPACE: SERVE   C: CAMERA", _hintStyle);
 
             float bw = Mathf.Clamp(Screen.width * 0.17f, 112, 160);
             float bh = 48;
@@ -593,6 +617,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 _mobileShotCharge = 0f;
             }
             if (_serving && _playerServing && GUI.Button(new Rect(Screen.width - bw - 18, y - 58, bw, bh), "SERVE", _buttonStyle)) Serve();
+            if (GUI.Button(new Rect(Screen.width - bw - 18, 14, bw, 40), "CAMERA", _buttonStyle)) CycleCamera();
             _touchMove = Vector2.zero;
             float padX = 18f, padY = Screen.height - 178f, pad = 48f;
             if (GUI.RepeatButton(new Rect(padX + pad, padY, pad, pad), "↑", _buttonStyle)) _touchMove.y += 1f;
