@@ -12,6 +12,10 @@ This directory is the Unity-port workspace for this fork. The original Dreamcast
 - Keep Unity-facing presentation (GameObjects, renderers, animation, audio, input) outside deterministic gameplay simulation wherever practical.
 - Do not add game-derived assets, disc data, executable data, or extracted game text to this repository.
 
+## Source dependency audit
+
+See [Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.md](Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.md) for the original gameplay call graph and a concrete Dreamcast-to-Unity replacement map. The audit confirms that the first playable rally depends on a small gameplay closure, not a port of all 614 reconstructed C source units. The next port targets are player movement, racket contact, CPU chase/prediction, then serve/scoring/match flow. Dreamcast SDK, PowerVR rendering, Maple input, GD-ROM, VMU, and audio hardware are adapters or out-of-scope systems, not code to carry into Unity.
+
 ## Initial port order
 
 1. Ball flight, bounce bookkeeping, and per-player reach/interception samples (`src/ballmove_b.c::ballMove`).
