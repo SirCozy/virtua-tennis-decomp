@@ -400,7 +400,7 @@ namespace VirtuaTennis.UnityPort.Unity
                     bool insideServiceBox = Mathf.Abs(_ball.position.x) <= SinglesHalfWidth && Mathf.Abs(_ball.position.z) >= 6.4f && Mathf.Abs(_ball.position.z) <= Baseline;
                     int courtSide = _serveFromDeuceCourt ? -1 : 1;
                     int expectedWorldSide = _lastHitterWasPlayer ? courtSide : -courtSide;
-                    bool diagonalBox = Mathf.Sign(_ball.position.x) == expectedWorldSide;
+                    bool diagonalBox = expectedWorldSide * _ball.position.x >= -0.0275f;
                     if (!receiverSide || !insideServiceBox || !diagonalBox)
                     {
                         HandleServeFault("FAULT");
