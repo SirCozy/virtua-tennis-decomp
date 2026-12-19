@@ -1,5 +1,6 @@
 using System.Numerics;
 using VirtuaTennis.UnityPort.Ball;
+using VirtuaTennis.UnityPort.Rules;
 
 static class Program
 {
@@ -7,6 +8,8 @@ static class Program
 
     static int Main()
     {
+        Run("legal serve landing requires all court checks", LegalServeLandingRequiresAllChecks);
+        Run("serve let replays only a legal net-touch serve", ServeLetReplaysOnlyLegalNetTouch);
         Run("null bounce table is rejected", NullBounceTableIsRejected);
         Run("unit-step trajectory records two bounces", UnitStepRecordsTwoBounces);
         Run("non-unit substep applies scaled gravity and decay", NonUnitStepUsesScaledIntegration);
@@ -27,6 +30,30 @@ static class Program
     {
         test();
         Console.WriteLine($"PASS: {name}");
+    }
+
+    private static void LegalServeLandingRequiresAllChecks()
+    {
+        Check(TennisServeRules.IsLegalLanding(true, true, true),
+            "receiver-side, service-box and diagonal checks must all pass");
+        Check(!TennisServeRules.IsLegalLanding(false, true, true),
+            "a serve landing on the server side is a fault");
+        Check(!TennisServeRules.IsLegalLanding(true, false, true),
+            "a serve outside the service box is a fault");
+        Check(!TennisServeRules.IsLegalLanding(true, true, false),
+            "a serve in the wrong diagonal box is a fault");
+    }
+
+    private static void ServeLetReplaysOnlyLegalNetTouch()
+    {
+        Check(TennisServeRules.ShouldReplayLet(true, true, true),
+            "a net-touch serve landing legally must be replayed");
+        Check(!TennisServeRules.ShouldReplayLet(true, true, false),
+            "a net-touch serve landing out must remain a fault");
+        Check(!TennisServeRules.ShouldReplayLet(true, false, true),
+            "a clean serve must not be replayed as a let");
+        Check(!TennisServeRules.ShouldReplayLet(false, true, true),
+            "a rally shot touching the net is not a serve let");
     }
 
     private static void NullBounceTableIsRejected()
