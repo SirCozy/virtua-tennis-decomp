@@ -29,6 +29,12 @@ namespace VirtuaTennis.UnityPort.Unity
         private Transform _cpu;
         private Transform _ball;
         private Transform _cameraRig;
+        private Transform _playerRacket;
+        private Transform _cpuRacket;
+        private Vector3 _playerVelocity;
+        private Vector3 _cpuVelocity;
+        private float _playerTurnRate = 13f;
+        private float _sprintMultiplier = 1.28f;
         private Camera _camera;
         private Material _courtMat, _lineMat, _netMat, _playerMat, _cpuMat, _ballMat, _racketMat;
         private Vector3 _ballVelocity;
@@ -82,6 +88,7 @@ namespace VirtuaTennis.UnityPort.Unity
             float dt = Mathf.Min(Time.deltaTime, 0.04f);
             _hitCooldown = Mathf.Max(0, _hitCooldown - dt);
             ReadMovement(dt);
+            UpdateSwingAnimation(dt);
             UpdateCpu(dt);
             UpdateBall(dt);
 
@@ -164,6 +171,7 @@ namespace VirtuaTennis.UnityPort.Unity
             racket.transform.localScale = new Vector3(0.055f, 0.48f, 0.055f);
             racket.GetComponent<Renderer>().material = _racketMat;
             racket.GetComponent<Collider>().enabled = false;
+            if (label == "YOU") _playerRacket = racket.transform; else _cpuRacket = racket.transform;
             return body.transform;
         }
 
@@ -189,35 +197,73 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             float x = 0f, z = 0f;
             try { x = Input.GetAxisRaw("Horizontal"); z = Input.GetAxisRaw("Vertical"); }
-            catch (InvalidOperationException) { /* New Input System-only projects can use the on-screen controls. */ }
+            catch (InvalidOperationException) { }
             x = Mathf.Clamp(x + _touchMove.x, -1f, 1f);
             z = Mathf.Clamp(z + _touchMove.y, -1f, 1f);
             _movementInputX = x; _movementInputZ = z;
-            Vector3 direction = new Vector3(x, 0, z);
-            if (direction.sqrMagnitude > 1) direction.Normalize();
-            Vector3 p = _player.position + direction * (_playerSpeed * dt);
+            Vector3 input = new Vector3(x, 0, z);
+            if (input.sqrMagnitude > 1f) input.Normalize();
+
+            // Tennis movement has acceleration, braking and a turn cost. Releasing
+            // the stick does not instantly stop the athlete.
+            float speed = _playerSpeed;
+            try { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) speed *= _sprintMultiplier; }
+            catch (InvalidOperationException) { }
+            Vector3 desiredVelocity = input * speed;
+            float response = input.sqrMagnitude > 0.01f ? 8.5f : 12.5f;
+            _playerVelocity = Vector3.MoveTowards(_playerVelocity, desiredVelocity, response * dt);
+            Vector3 p = _player.position + _playerVelocity * dt;
             p.x = Mathf.Clamp(p.x, -4.75f, 4.75f);
             p.z = Mathf.Clamp(p.z, -11.15f, -0.7f);
+            if (p.x <= -4.75f || p.x >= 4.75f) _playerVelocity.x = 0;
+            if (p.z <= -11.15f || p.z >= -0.7f) _playerVelocity.z = 0;
             _player.position = p;
-            if (direction.sqrMagnitude > 0.01f)
-                _player.forward = Vector3.Lerp(_player.forward, direction, dt * 10f);
+
+            Vector3 facing = _ballLive
+                ? new Vector3(_ball.position.x - _player.position.x, 0, _ball.position.z - _player.position.z)
+                : Vector3.forward;
+            if (facing.sqrMagnitude > 0.01f)
+                _player.forward = Vector3.Slerp(_player.forward, facing.normalized, dt * _playerTurnRate);
+        }
+
+        private void UpdateSwingAnimation(float dt)
+        {
+            if (_swingTimer > 0f) _swingTimer = Mathf.Max(0f, _swingTimer - dt);
+            if (_playerRacket == null) return;
+            float swing = _swingTimer > 0f ? Mathf.Sin((1f - _swingTimer / 0.22f) * Mathf.PI) : 0f;
+            _playerRacket.localRotation = Quaternion.Euler(90f + swing * 105f, 0f, 18f + swing * 35f);
         }
 
         private void UpdateCpu(float dt)
         {
-            if (_cpuThink > 0) _cpuThink -= dt;
-            Vector3 target = new Vector3(0, _cpu.position.y, 8.8f);
+            if (_cpuThink > 0f) _cpuThink -= dt;
+            Vector3 target = new Vector3(0f, _cpu.position.y, 8.9f);
             if (_ballLive)
             {
-                target.x = Mathf.Clamp(_ball.position.x + _ballVelocity.x * 0.25f, -4.6f, 4.6f);
-                target.z = Mathf.Clamp(_ball.position.z + 1.0f, 1.1f, 10.8f);
+                // Estimate where the descending ball will land, then move to a
+                // playable intercept point rather than chasing its current position.
+                float vy = _ballVelocity.y;
+                float discriminant = vy * vy + 2f * _gravity * Mathf.Max(0f, _ball.position.y - 0.12f);
+                float flight = (vy + Mathf.Sqrt(discriminant)) / _gravity;
+                if (flight < 0f || float.IsNaN(flight) || float.IsInfinity(flight)) flight = 0.25f;
+                flight = Mathf.Clamp(flight, 0.08f, 1.25f);
+                float predictedX = _ball.position.x + _ballVelocity.x * flight;
+                float predictedZ = _ball.position.z + _ballVelocity.z * flight;
+                target.x = Mathf.Clamp(predictedX, -4.45f, 4.45f);
+                target.z = Mathf.Clamp(predictedZ - 1.15f, 1.0f, 10.7f);
             }
-            Vector3 next = Vector3.MoveTowards(_cpu.position, target, _cpuSpeed * dt);
-            _cpu.position = next;
-            if (_ballLive && _bounces > 0 && _cpuThink <= 0 &&
-                _ball.position.z > 0.5f && _ball.position.y < 2.15f &&
+            Vector3 delta = target - _cpu.position;
+            delta.y = 0f;
+            Vector3 desired = delta.sqrMagnitude > 0.04f ? delta.normalized * _cpuSpeed : Vector3.zero;
+            _cpuVelocity = Vector3.MoveTowards(_cpuVelocity, desired, 9f * dt);
+            _cpu.position += _cpuVelocity * dt;
+            if (delta.sqrMagnitude > 0.02f)
+                _cpu.forward = Vector3.Slerp(_cpu.forward, delta.normalized, dt * 10f);
+
+            if (_ballLive && _bounces > 0 && _cpuThink <= 0f &&
+                _ball.position.z > 0.5f && _ball.position.y < 2.35f &&
                 Vector3.Distance(new Vector3(_ball.position.x, 0, _ball.position.z),
-                                 new Vector3(_cpu.position.x, 0, _cpu.position.z)) < 1.55f)
+                                 new Vector3(_cpu.position.x, 0, _cpu.position.z)) < 1.7f)
             {
                 CpuReturn();
             }
@@ -405,6 +451,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _bounces = 0;
             _player.position = new Vector3(0, 0.95f, -9.4f);
             _cpu.position = new Vector3(0, 0.95f, 9.4f);
+            _playerVelocity = Vector3.zero; _cpuVelocity = Vector3.zero;
             _ball.position = _player.position + new Vector3(0.5f, 1.1f, 0);
             _ballVelocity = Vector3.zero;
             _status = first ? "YOUR SERVE" : "NEXT POINT";
@@ -429,7 +476,7 @@ namespace VirtuaTennis.UnityPort.Unity
             GUI.Label(new Rect(18, 12, 320, 34), "E-TENNIS  |  EXHIBITION", _titleStyle);
             GUI.Label(new Rect(18, 48, 400, 28), "YOU  " + PointName(_playerPoints) + "  (" + _playerGames + ")     CPU  " + PointName(_cpuPoints) + "  (" + _cpuGames + ")", _scoreStyle);
             GUI.Label(new Rect(18, 80, 360, 25), _status, _scoreStyle);
-            GUI.Label(new Rect(18, Screen.height - 32, 720, 24), "MOVE: WASD / ARROWS   HOLD J: TOPSPIN   HOLD K: SLICE   HOLD L: LOB   SPACE: SERVE", _hintStyle);
+            GUI.Label(new Rect(18, Screen.height - 32, 720, 24), "MOVE: WASD / ARROWS   SHIFT: SPRINT   HOLD J: TOPSPIN   HOLD K: SLICE   HOLD L: LOB   SPACE: SERVE", _hintStyle);
 
             float bw = Mathf.Clamp(Screen.width * 0.17f, 112, 160);
             float bh = 48;
