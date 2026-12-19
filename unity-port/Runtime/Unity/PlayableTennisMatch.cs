@@ -131,12 +131,8 @@ namespace VirtuaTennis.UnityPort.Unity
             }
             ReadShotInput(dt);
             ResolvePendingShot(dt);
-            if (_mobileChargingShot != 0)
-            {
-                _shotReadiness = CalculateShotReadiness();
-                if (_shotReadiness > 0.12f)
-                    _mobileShotCharge = Mathf.Min(1f, _mobileShotCharge + dt * 0.9f * _shotReadiness);
-            }
+            AdvanceAutoShotCharge(ref _chargingShot, ref _shotCharge, dt);
+            AdvanceAutoShotCharge(ref _mobileChargingShot, ref _mobileShotCharge, dt);
         }
 
         private void BuildMaterials()
@@ -648,38 +644,34 @@ namespace VirtuaTennis.UnityPort.Unity
 
         // Virtua Tennis-style controls: move into position, hold a shot button to
         // build charge, then release to swing. Direction at release influences aim.
+        // A single tap arms the selected shot. Once the player reaches the
+        // predicted contact area, the gauge fills automatically and the shot
+        // is released by the game at the contact window.
         private void ReadShotInput(float dt)
         {
-            if (_chargingShot != 0)
-            {
-                bool held = false;
-                try
-                {
-                    held = (_chargingShot == 1 && Input.GetKey(KeyCode.J)) ||
-                           (_chargingShot == 2 && Input.GetKey(KeyCode.K)) ||
-                           (_chargingShot == 3 && Input.GetKey(KeyCode.L)) ||
-                           (_chargingShot == 4 && Input.GetKey(KeyCode.K));
-                }
-                catch (InvalidOperationException) { }
-                if (held)
-                {
-                    _shotReadiness = CalculateShotReadiness();
-                    if (_shotReadiness > 0.12f)
-                        _shotCharge = Mathf.Min(1f, _shotCharge + dt * 0.9f * _shotReadiness);
-                }
-                else
-                {
-                    TryPlayerHit(_chargingShot, _shotCharge);
-                    _chargingShot = 0;
-                    _shotCharge = 0f;
-                }
-                return;
-            }
+            if (_chargingShot != 0) return;
             if (SafeKeyDown(KeyCode.J)) { _chargingShot = 1; _shotCharge = 0f; }
             else if (SafeKeyDown(KeyCode.K)) { _chargingShot = _movementInputZ > 0.55f ? 4 : 2; _shotCharge = 0f; }
             else if (SafeKeyDown(KeyCode.L)) { _chargingShot = 3; _shotCharge = 0f; }
         }
 
+        private void AdvanceAutoShotCharge(ref int shotType, ref float charge, float dt)
+        {
+            if (shotType == 0) return;
+            _shotReadiness = CalculateShotReadiness();
+            if (_shotReadiness > 0.12f)
+                charge = Mathf.Min(1f, charge + dt * 1.05f * _shotReadiness);
+
+            if ((_shotReadiness > 0.12f && charge >= 0.98f) ||
+                (_predictedContactTime > 0f && _predictedContactTime <= 0.16f))
+            {
+                int selectedShot = shotType;
+                float selectedCharge = charge;
+                shotType = 0;
+                charge = 0f;
+                TryPlayerHit(selectedShot, selectedCharge);
+            }
+        }
 
         // Predict the next playable contact point. Charge builds once the athlete
         // reaches a sensible hitting position, rewarding early preparation.
@@ -927,8 +919,9 @@ namespace VirtuaTennis.UnityPort.Unity
             _serveFaults = 0;
             _pendingShotType = 0;
             _pendingShotTimer = 0f;
-            // Do not carry a held/charged swing across a point boundary.
+            // Do not carry an armed/charged shot across a point boundary.
             _chargingShot = 0;
+            _shotReadiness = 0f;
             _shotCharge = 0f;
             _mobileChargingShot = 0;
             _mobileShotCharge = 0f;
@@ -992,14 +985,14 @@ namespace VirtuaTennis.UnityPort.Unity
             {
                 float visibleCharge = _chargingShot != 0 ? _shotCharge : _mobileShotCharge;
                 string chargeLabel = _shotReadiness > 0.12f
-                    ? "SHOT READY  " + Mathf.RoundToInt(visibleCharge * 100f) + "%"
-                    : "MOVE INTO POSITION  |  SHOT GAUGE WAITING";
+                    ? "AUTO SHOT GAUGE  " + Mathf.RoundToInt(visibleCharge * 100f) + "%"
+                    : "SHOT ARMED  |  MOVE INTO POSITION";
                 GUI.Label(new Rect(18, 108, Mathf.Min(Screen.width - 36f, 520f), 24), chargeLabel, _scoreStyle);
             }
             bool compactControls = Screen.width < 760;
             GUI.Label(new Rect(18, Screen.height - 28, compactControls ? Screen.width - 36 : 720, 22),
-                compactControls ? "MOVE  •  SLICE + FORWARD TO DROP  •  RELEASE TO HIT" :
-                "MOVE: WASD / ARROWS   SHIFT: SPRINT   J: TOPSPIN   K: SLICE (W + K: DROP)   L: LOB   SPACE: SERVE   C: CAMERA", _hintStyle);
+                compactControls ? "MOVE  •  TAP SHOT TO ARM  •  SLICE + FORWARD: DROP" :
+                "MOVE: WASD / ARROWS   SHIFT: SPRINT   TAP J: TOPSPIN   TAP K: SLICE (W + K: DROP)   TAP L: LOB   SPACE: SERVE   C: CAMERA", _hintStyle);
 
             float bw = compactControls ? Mathf.Clamp(Screen.width * 0.24f, 76f, 104f) : Mathf.Clamp(Screen.width * 0.17f, 112f, 160f);
             float bh = compactControls ? 42f : 48f;
@@ -1013,15 +1006,9 @@ namespace VirtuaTennis.UnityPort.Unity
             Rect lobRect = compactControls
                 ? new Rect(Screen.width - bw - 14f, Screen.height - 94f, bw, bh)
                 : new Rect(Screen.width - bw - 18f, y, bw, bh);
-            if (GUI.RepeatButton(topSpinRect, "TOPSPIN", _buttonStyle)) BeginMobileCharge(1);
-            if (GUI.RepeatButton(sliceRect, "SLICE", _buttonStyle)) BeginMobileCharge(2);
-            if (GUI.RepeatButton(lobRect, "LOB", _buttonStyle)) BeginMobileCharge(3);
-            if (_mobileChargingShot != 0 && Event.current.type == EventType.MouseUp)
-            {
-                TryPlayerHit(_mobileChargingShot, _mobileShotCharge);
-                _mobileChargingShot = 0;
-                _mobileShotCharge = 0f;
-            }
+            if (GUI.Button(topSpinRect, "TOPSPIN", _buttonStyle)) BeginMobileCharge(1);
+            if (GUI.Button(sliceRect, "SLICE", _buttonStyle)) BeginMobileCharge(2);
+            if (GUI.Button(lobRect, "LOB", _buttonStyle)) BeginMobileCharge(3);
             if (_serving && _playerServing && GUI.Button(
                 new Rect(Screen.width - bw - 14f, compactControls ? Screen.height - 238f : y - 58f, bw, bh), "SERVE", _buttonStyle)) Serve();
             if (GUI.Button(new Rect(Screen.width - bw - 14f, 14f, bw, 40f), "CAMERA", _buttonStyle)) CycleCamera();
