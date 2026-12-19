@@ -22,6 +22,15 @@ The package exposes the engine-independent gameplay core under `Runtime/` plus a
 
 The exhibition prototype currently uses a deliberately simple arcade rally simulation so the project can be played while the source-faithful gameplay port continues. It does not yet claim parity with the original Virtua Tennis routines. The deterministic ball subsystem remains separate and will be integrated as its source data and dependencies are completed.
 
+## First run in Unity 6
+
+1. Create or open a Unity 6 project using the **Universal 3D** template (URP).
+2. Open **Edit → Project Settings → Player → Other Settings** and set **Active Input Handling** to **Both**. The prototype currently uses Unity's legacy Input API for keyboard controls; the on-screen touch controls do not depend on it.
+3. Open **Window → Package Management → Package Manager**, choose **Add package from git URL**, and paste the package URL above.
+4. Open any scene and press **Play**. The court and match are generated automatically.
+5. For keyboard play: WASD/arrows to move, Shift to sprint, hold J/K/L then release to hit topspin/slice/lob, Space to serve, and C to change camera. On-screen controls are available for touch or mouse.
+
+If Unity reports a compile error, stop there and share the first Console error rather than trying random package or project changes.
 ## Source dependency audit
 
 See [Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.md](Docs/UNITY_GAMEPLAY_DEPENDENCY_MAP.md) for the original gameplay call graph and a concrete Dreamcast-to-Unity replacement map. The audit confirms that the first playable rally depends on a small gameplay closure, not a port of all 614 reconstructed C source units. The next port targets are player movement, racket contact, CPU chase/prediction, then serve/scoring/match flow. Dreamcast SDK, PowerVR rendering, Maple input, GD-ROM, VMU, and audio hardware are adapters or out-of-scope systems, not code to carry into Unity.
