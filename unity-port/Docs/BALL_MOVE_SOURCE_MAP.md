@@ -74,12 +74,16 @@ The routine keeps per-player temporary arrays for `lastHit`, `low`, `peak`, `rea
 
 These rules are source observations, not yet a completed C# implementation. They are documented here to prevent a simplified nearest-point approximation from being mistaken for the original behaviour.
 
-## Still not ported
+## Remaining gaps and parity status
 
-- Per-player reach/interception sampling and final candidate selection.
-- The lookup at `0x8C105FE0` and its reach-profile flags.
-- The surface-mode selection from match flags and `stageNo`.
-- Bounce table contents.
-- `netHitBall`, `lineJudgeCall`, and `seFootSlide` behaviour.
-- The caller's exact ball pointer/base relationship.
-- A deterministic test suite comparing the port against captured source-derived cases.
+A first C# reach/interception sampler now exists in `Runtime/Ball/BallMoveReachSampler.cs`, and the surface-mode match-flag rule exists in `Runtime/Ball/BallSurfaceModeSelector.cs`. These are source-informed translations with smoke coverage, not proven source-equivalent implementations.
+
+Still required before the full routine can be considered ported:
+
+- Populate and verify the lookup at `0x8C105FE0` and its reach-profile flags.
+- Populate the bounce coefficient tables at `0x8C105FD0` and `0x8C106314`.
+- Resolve the configured surface-mode source read at `0x8C1891E8`.
+- Implement the exact `vecLineCrossXZ` calculation.
+- Implement the gameplay behaviour of `netHitBall` and `lineJudgeCall`; convert `seFootSlide` into an audio event.
+- Verify the caller's exact ball pointer/base relationship.
+- Add source-derived deterministic fixtures covering each branch and compare C# results against the reconstructed C behaviour.
