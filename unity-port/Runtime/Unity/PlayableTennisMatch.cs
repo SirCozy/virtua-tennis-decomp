@@ -535,7 +535,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 _hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, normal = { textColor = new Color(0.85f, 0.9f, 0.92f) } };
             }
             GUI.Label(new Rect(18, 12, 320, 34), "E-TENNIS  |  EXHIBITION", _titleStyle);
-            GUI.Label(new Rect(18, 48, 400, 28), "YOU  " + PointName(_playerPoints) + "  (" + _playerGames + ")     CPU  " + PointName(_cpuPoints) + "  (" + _cpuGames + ")", _scoreStyle);
+            GUI.Label(new Rect(18, 48, 400, 28), "YOU  " + PointName(_playerPoints, _cpuPoints) + "  (" + _playerGames + ")     CPU  " + PointName(_cpuPoints, _playerPoints) + "  (" + _cpuGames + ")", _scoreStyle);
             GUI.Label(new Rect(18, 80, 360, 25), _status, _scoreStyle);
             if (_chargingShot != 0)
                 GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_shotCharge * 100f) + "%", _scoreStyle);
@@ -583,13 +583,18 @@ namespace VirtuaTennis.UnityPort.Unity
             catch (InvalidOperationException) { return false; }
         }
 
-        private static string PointName(int points)
+        private static string PointName(int points, int opponentPoints)
         {
+            // Tennis scoring returns to deuce when both players reach 40.
+            if (points >= 3 && opponentPoints >= 3)
+            {
+                if (points == opponentPoints) return "40";
+                return points > opponentPoints ? "AD" : "40";
+            }
             if (points == 0) return "0";
             if (points == 1) return "15";
             if (points == 2) return "30";
-            if (points == 3) return "40";
-            return "AD";
+            return "40";
         }
 
         private void OnDestroy()
