@@ -46,6 +46,8 @@ namespace VirtuaTennis.UnityPort.Unity
         private float _cpuSpeed = 5.4f;
         private float _hitCooldown;
         private float _serveTimer;
+        private float _cpuServeTimer;
+        private bool _playerServing = true;
         private float _cpuThink;
         private int _bounces;
         private int _playerPoints;
@@ -98,7 +100,12 @@ namespace VirtuaTennis.UnityPort.Unity
             UpdateCpu(dt);
             UpdateBall(dt);
 
-            if (SafeKeyDown(KeyCode.Space) && _serving) Serve();
+            if (SafeKeyDown(KeyCode.Space) && _serving && _playerServing) Serve();
+            if (_cpuServeTimer > 0f)
+            {
+                _cpuServeTimer -= dt;
+                if (_cpuServeTimer <= 0f) CpuServe();
+            }
             ReadShotInput(dt);
             if (_mobileChargingShot != 0) _mobileShotCharge = Mathf.Min(1f, _mobileShotCharge + dt * 0.9f);
         }
@@ -352,19 +359,31 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void Serve()
         {
-            if (!_serving || _gameOver) return;
+            if (!_serving || _gameOver || !_playerServing) return;
+            StartServe(true);
+        }
+
+        private void CpuServe()
+        {
+            if (!_serving || _gameOver || _playerServing) return;
+            StartServe(false);
+        }
+
+        private void StartServe(bool playerServer)
+        {
             _serving = false;
             _ballLive = true;
             _bounces = 0;
             _rallyHits = 0;
-            Vector3 start = _player.position + new Vector3(0.35f, 1.45f, 0.2f);
-            _ball.position = start;
-            float side = _player.position.x < 0 ? 1f : -1f;
-            _ballSpin = 0f;
-            _ballVelocity = new Vector3(side * 1.5f, 8.3f, 16.2f);
-            _lastHitterWasPlayer = true;
             _recoverAfterShot = false;
-            _status = "RALLY";
+            _lastHitterWasPlayer = playerServer;
+            Vector3 server = playerServer ? _player.position : _cpu.position;
+            Vector3 start = server + new Vector3(playerServer ? 0.35f : -0.35f, 1.45f, playerServer ? 0.2f : -0.2f);
+            _ball.position = start;
+            float side = server.x < 0 ? 1f : -1f;
+            _ballSpin = 0f;
+            _ballVelocity = new Vector3(side * 1.5f, 8.3f, playerServer ? 16.2f : -16.2f);
+            _status = playerServer ? "YOUR SERVE" : "CPU SERVE";
         }
 
         // Virtua Tennis-style controls: move into position, hold a shot button to
@@ -476,6 +495,7 @@ namespace VirtuaTennis.UnityPort.Unity
             if (_playerPoints >= 4 && _playerPoints - _cpuPoints >= 2)
             {
                 _playerGames++;
+                _playerServing = !_playerServing;
                 _playerPoints = _cpuPoints = 0;
                 if (_playerGames >= 6 && _playerGames - _cpuGames >= 2)
                 {
@@ -486,6 +506,7 @@ namespace VirtuaTennis.UnityPort.Unity
             else if (_cpuPoints >= 4 && _cpuPoints - _playerPoints >= 2)
             {
                 _cpuGames++;
+                _playerServing = !_playerServing;
                 _playerPoints = _cpuPoints = 0;
                 if (_cpuGames >= 6 && _cpuGames - _playerGames >= 2)
                 {
@@ -506,6 +527,7 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             _ballLive = false;
             _serving = true;
+            _cpuServeTimer = _playerServing ? 0f : 0.85f;
             _recoverAfterShot = false;
             _lastHitterWasPlayer = true;
             _bounces = 0;
@@ -521,6 +543,8 @@ namespace VirtuaTennis.UnityPort.Unity
         private void ResetMatch()
         {
             _playerPoints = _cpuPoints = _playerGames = _cpuGames = _playerSets = _cpuSets = 0;
+            _playerServing = true;
+            _cpuServeTimer = 0f;
             _gameOver = false;
             ResetPoint(true);
         }
@@ -558,7 +582,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 _mobileChargingShot = 0;
                 _mobileShotCharge = 0f;
             }
-            if (_serving && GUI.Button(new Rect(Screen.width - bw - 18, y - 58, bw, bh), "SERVE", _buttonStyle)) Serve();
+            if (_serving && _playerServing && GUI.Button(new Rect(Screen.width - bw - 18, y - 58, bw, bh), "SERVE", _buttonStyle)) Serve();
             _touchMove = Vector2.zero;
             float padX = 18f, padY = Screen.height - 178f, pad = 48f;
             if (GUI.RepeatButton(new Rect(padX + pad, padY, pad, pad), "↑", _buttonStyle)) _touchMove.y += 1f;
