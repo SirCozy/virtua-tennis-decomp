@@ -269,7 +269,12 @@ namespace VirtuaTennis.UnityPort.Unity
             p.x = Mathf.Clamp(p.x, -4.25f, 4.25f);
             p.z = Mathf.Clamp(p.z, -13.1f, -0.7f);
             if ((p.x <= -4.249f && _playerVelocity.x < 0f) || (p.x >= 4.249f && _playerVelocity.x > 0f)) _playerVelocity.x = 0f;
-            if (p.z <= -11.15f || p.z >= -0.7f) _playerVelocity.z = 0;
+            // The player may start a serve behind the baseline. Only stop
+            // movement when pushing farther beyond the legal movement limits;
+            // do not block forward movement while still behind the baseline.
+            if ((p.z <= -13.1f && _playerVelocity.z < 0f) ||
+                (p.z >= -0.7f && _playerVelocity.z > 0f))
+                _playerVelocity.z = 0f;
             _player.position = p;
 
             Vector3 facing = _ballLive
@@ -468,14 +473,28 @@ namespace VirtuaTennis.UnityPort.Unity
 
             if (_ball.position.y <= 0.12f)
             {
+                bool freshGroundContact = previousBallPosition.y > 0.1201f;
                 _ball.position = new Vector3(_ball.position.x, 0.12f, _ball.position.z);
-                _bounces++;
-                float bounceBoost = _ballTopspin > 0.1f ? 0.72f : 0.68f;
-                _ballVelocity.y = Mathf.Abs(_ballVelocity.y) * bounceBoost;
-                _ballVelocity.x *= 0.91f;
-                _ballVelocity.z *= _ballTopspin > 0.1f ? 1.10f : 0.91f;
-                _ballSpin *= 0.38f;
-                _ballTopspin *= 0.28f;
+
+                if (freshGroundContact)
+                {
+                    _bounces++;
+                    float bounceBoost = _ballTopspin > 0.1f ? 0.72f : 0.68f;
+                    // Very soft shots can otherwise fail to rise above the
+                    // floor on the next substep and be counted as an instant
+                    // second bounce. Preserve a small, playable rebound.
+                    _ballVelocity.y = Mathf.Max(1.35f, Mathf.Abs(_ballVelocity.y) * bounceBoost);
+                    _ballVelocity.x *= 0.91f;
+                    _ballVelocity.z *= _ballTopspin > 0.1f ? 1.10f : 0.91f;
+                    _ballSpin *= 0.38f;
+                    _ballTopspin *= 0.28f;
+                }
+                else if (_ballVelocity.y < 0f)
+                {
+                    // Keep a ball resting on the court from accumulating
+                    // downward velocity while horizontal motion continues.
+                    _ballVelocity.y = 0f;
+                }
 
                 bool onPlayerSide = _ball.position.z < 0;
                 if (_isServe && _bounces == 1)
