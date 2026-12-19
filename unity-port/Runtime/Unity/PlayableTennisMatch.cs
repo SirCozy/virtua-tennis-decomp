@@ -75,6 +75,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private bool _lastHitterWasPlayer = true;
         private bool _isServe;
         private int _serveFaults;
+        private bool _serveFromDeuceCourt = true;
         private bool _recoverAfterShot;
         private int _mobileChargingShot;
         private float _mobileShotCharge;
@@ -387,7 +388,7 @@ namespace VirtuaTennis.UnityPort.Unity
                 {
                     bool receiverSide = _lastHitterWasPlayer ? _ball.position.z > 0f : _ball.position.z < 0f;
                     bool insideServiceBox = Mathf.Abs(_ball.position.x) <= SinglesHalfWidth && Mathf.Abs(_ball.position.z) >= 6.4f && Mathf.Abs(_ball.position.z) <= Baseline;
-                    int courtSide = ((_playerPoints + _cpuPoints) & 1) == 0 ? -1 : 1;
+                    int courtSide = _serveFromDeuceCourt ? -1 : 1;
                     int expectedWorldSide = _lastHitterWasPlayer ? courtSide : -courtSide;
                     bool diagonalBox = Mathf.Sign(_ball.position.x) == expectedWorldSide;
                     if (!receiverSide || !insideServiceBox || !diagonalBox)
@@ -606,6 +607,7 @@ namespace VirtuaTennis.UnityPort.Unity
             if (reason == "NET" || reason == "SHOT OUT" || reason == "DOUBLE FAULT") playerWon = !_lastHitterWasPlayer;
             else playerWon = reason.StartsWith("YOU");
             if (playerWon) _playerPoints++; else _cpuPoints++;
+            _serveFromDeuceCourt = !_serveFromDeuceCourt;
             _lastPoint = reason;
             _status = reason;
             _serveTimer = 1.25f;
@@ -713,6 +715,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _playerServing = true;
             _tieBreak = false;
             _serveFaults = 0;
+            _serveFromDeuceCourt = true;
             _isServe = false;
             _cpuServeTimer = 0f;
             _gameOver = false;
