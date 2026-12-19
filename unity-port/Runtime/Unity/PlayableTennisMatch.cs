@@ -54,6 +54,7 @@ namespace VirtuaTennis.UnityPort.Unity
         private string _status = "YOUR SERVE";
         private string _lastPoint = "";
         private GUIStyle _titleStyle, _scoreStyle, _buttonStyle, _hintStyle;
+        private Vector2 _touchMove;
 
         private void Start()
         {
@@ -69,7 +70,7 @@ namespace VirtuaTennis.UnityPort.Unity
         {
             if (_gameOver)
             {
-                if (Input.GetKeyDown(KeyCode.Return)) ResetMatch();
+                if (SafeKeyDown(KeyCode.Return)) ResetMatch();
                 return;
             }
 
@@ -79,9 +80,9 @@ namespace VirtuaTennis.UnityPort.Unity
             UpdateCpu(dt);
             UpdateBall(dt);
 
-            if (Input.GetKeyDown(KeyCode.Space) && _serving) Serve();
-            if (Input.GetKeyDown(KeyCode.J)) TryPlayerHit(false);
-            if (Input.GetKeyDown(KeyCode.K)) TryPlayerHit(true);
+            if (SafeKeyDown(KeyCode.Space) && _serving) Serve();
+            if (SafeKeyDown(KeyCode.J)) TryPlayerHit(false);
+            if (SafeKeyDown(KeyCode.K)) TryPlayerHit(true);
         }
 
         private void BuildMaterials()
@@ -182,8 +183,11 @@ namespace VirtuaTennis.UnityPort.Unity
 
         private void ReadMovement(float dt)
         {
-            float x = Input.GetAxisRaw("Horizontal");
-            float z = Input.GetAxisRaw("Vertical");
+            float x = 0f, z = 0f;
+            try { x = Input.GetAxisRaw("Horizontal"); z = Input.GetAxisRaw("Vertical"); }
+            catch (InvalidOperationException) { /* New Input System-only projects can use the on-screen controls. */ }
+            x = Mathf.Clamp(x + _touchMove.x, -1f, 1f);
+            z = Mathf.Clamp(z + _touchMove.y, -1f, 1f);
             Vector3 direction = new Vector3(x, 0, z);
             if (direction.sqrMagnitude > 1) direction.Normalize();
             Vector3 p = _player.position + direction * (_playerSpeed * dt);
@@ -393,7 +397,19 @@ namespace VirtuaTennis.UnityPort.Unity
             if (GUI.Button(new Rect(Screen.width - bw * 2 - 30, y, bw, bh), "FOREHAND", _buttonStyle)) TryPlayerHit(false);
             if (GUI.Button(new Rect(Screen.width - bw - 18, y, bw, bh), "POWER", _buttonStyle)) TryPlayerHit(true);
             if (_serving && GUI.Button(new Rect(Screen.width - bw - 18, y - 58, bw, bh), "SERVE", _buttonStyle)) Serve();
+            _touchMove = Vector2.zero;
+            float padX = 18f, padY = Screen.height - 178f, pad = 48f;
+            if (GUI.RepeatButton(new Rect(padX + pad, padY, pad, pad), "↑", _buttonStyle)) _touchMove.y += 1f;
+            if (GUI.RepeatButton(new Rect(padX + pad, padY + pad, pad, pad), "↓", _buttonStyle)) _touchMove.y -= 1f;
+            if (GUI.RepeatButton(new Rect(padX, padY + pad, pad, pad), "←", _buttonStyle)) _touchMove.x -= 1f;
+            if (GUI.RepeatButton(new Rect(padX + pad * 2, padY + pad, pad, pad), "→", _buttonStyle)) _touchMove.x += 1f;
             if (_gameOver && GUI.Button(new Rect(Screen.width * 0.5f - 90, Screen.height * 0.5f, 180, 52), "PLAY AGAIN", _buttonStyle)) ResetMatch();
+        }
+
+        private static bool SafeKeyDown(KeyCode key)
+        {
+            try { return Input.GetKeyDown(key); }
+            catch (InvalidOperationException) { return false; }
         }
 
         private static string PointName(int points)
