@@ -386,8 +386,9 @@ namespace VirtuaTennis.UnityPort.Unity
                 {
                     bool receiverSide = _lastHitterWasPlayer ? _ball.position.z > 0f : _ball.position.z < 0f;
                     bool insideServiceBox = Mathf.Abs(_ball.position.x) <= SinglesHalfWidth && Mathf.Abs(_ball.position.z) >= 6.4f && Mathf.Abs(_ball.position.z) <= Baseline;
-                    int expectedSide = ((_playerPoints + _cpuPoints) & 1) == 0 ? -1 : 1;
-                    bool diagonalBox = Mathf.Sign(_ball.position.x) == expectedSide;
+                    int courtSide = ((_playerPoints + _cpuPoints) & 1) == 0 ? -1 : 1;
+                    int expectedWorldSide = _lastHitterWasPlayer ? courtSide : -courtSide;
+                    bool diagonalBox = Mathf.Sign(_ball.position.x) == expectedWorldSide;
                     if (!receiverSide || !insideServiceBox || !diagonalBox)
                     {
                         if (_serveFaults == 0)
@@ -454,8 +455,11 @@ namespace VirtuaTennis.UnityPort.Unity
             Vector3 server = playerServer ? _player.position : _cpu.position;
             Vector3 start = server + new Vector3(playerServer ? 0.35f : -0.35f, 1.45f, playerServer ? 0.2f : -0.2f);
             _ball.position = start;
-            int serveSide = ((_playerPoints + _cpuPoints) & 1) == 0 ? -1 : 1;
-            float targetX = serveSide * 2.25f;
+            int courtSide = ((_playerPoints + _cpuPoints) & 1) == 0 ? -1 : 1;
+            // The receiver is facing the opposite direction, so the world-space
+            // diagonal reverses when the server changes ends.
+            int targetSide = playerServer ? courtSide : -courtSide;
+            float targetX = targetSide * 2.25f;
             float targetZ = playerServer ? 8.7f : -8.7f;
             Vector3 serveDirection = new Vector3(targetX - start.x, 0f, targetZ - start.z).normalized;
             _ballSpin = 0f;
