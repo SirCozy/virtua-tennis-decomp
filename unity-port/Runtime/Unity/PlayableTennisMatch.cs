@@ -695,7 +695,7 @@ namespace VirtuaTennis.UnityPort.Unity
             _ballVelocity = Vector3.zero;
             _ballSpin = 0f;
             _ballTopspin = 0f;
-            _status = first ? "YOUR SERVE" : "NEXT POINT";
+            _status = first ? "YOUR SERVE" : (_playerServing ? "YOUR SERVE" : "CPU SERVE");
         }
 
         private void ResetMatch()
@@ -719,11 +719,15 @@ namespace VirtuaTennis.UnityPort.Unity
                 _buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 17, fontStyle = FontStyle.Bold };
                 _hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, normal = { textColor = new Color(0.85f, 0.9f, 0.92f) } };
             }
-            GUI.Label(new Rect(18, 12, 320, 34), "E-TENNIS  |  EXHIBITION", _titleStyle);
+            GUI.Label(new Rect(18, 12, 360, 34), "E-TENNIS  |  EXHIBITION", _titleStyle);
             string youPoints = _tieBreak ? _playerPoints.ToString() : PointName(_playerPoints, _cpuPoints);
             string cpuPoints = _tieBreak ? _cpuPoints.ToString() : PointName(_cpuPoints, _playerPoints);
-            GUI.Label(new Rect(18, 48, 400, 28), "YOU  " + youPoints + "  (" + _playerGames + ")     CPU  " + cpuPoints + "  (" + _cpuGames + ")", _scoreStyle);
-            GUI.Label(new Rect(18, 80, 360, 25), _status, _scoreStyle);
+            string serverMark = _playerServing ? "YOU SERVE" : "CPU SERVES";
+            string scoreLine = "SETS " + _playerSets + "-" + _cpuSets +
+                "   YOU  " + youPoints + " (" + _playerGames + ")" +
+                "     CPU  " + cpuPoints + " (" + _cpuGames + ")";
+            GUI.Label(new Rect(18, 48, Mathf.Min(Screen.width - 36f, 620f), 28), scoreLine, _scoreStyle);
+            GUI.Label(new Rect(18, 80, 360, 25), _status + "  |  " + serverMark, _scoreStyle);
             if (_chargingShot != 0)
                 GUI.Label(new Rect(18, 108, 260, 24), "SHOT CHARGE  " + Mathf.RoundToInt(_shotCharge * 100f) + "%", _scoreStyle);
             else if (_mobileChargingShot != 0)
