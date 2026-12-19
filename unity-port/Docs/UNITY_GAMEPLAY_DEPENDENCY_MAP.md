@@ -1,0 +1,83 @@
+# Unity gameplay conversion map
+
+This document identifies the original gameplay code that must be carried into the Unity runtime and the Dreamcast-specific dependencies that must be replaced. It is based on the reconstructed source in `src/`, the symbol/function index in `functions.txt`, and the actual call sites.
+
+## Conversion rule
+
+Port the tennis simulation and game rules. Do not port the Dreamcast machine, operating system, SDK, renderer, disc system, controller driver, or audio hardware. A Dreamcast global or pointer is not a Unity dependency: it is a value that must become an explicit field, service, or event.
+
+The C# gameplay core should remain deterministic and independent of GameObjects. Unity components should adapt transforms, input, animation, audio, and scene presentation to that core.
+
+## Core gameplay call graph
+
+| Gameplay responsibility | Original source / address | Required behaviour |
+|---|---|---|
+| Per-frame match loop | `matchFrame` 0x8C018F70; `matchExec` 0x8C019500 | Advance the match state and invoke player/ball logic in the original order |
+| Player setup | `matchSetupPlayers` 0x8C0184D4; `matchStart` 0x8C018714; `playerInit` 0x8C025CA4 | Create the active player records and initialise match state |
+| Player control and racket contact | `playerControl` 0x8C01DE1A | Read player/CPU intent, execute player state, check racket contact, update ball and shot state |
+| Player state execution | `playerExec` 0x8C025980 | Advance the player state/motion and movement decisions |
+| Player movement | `playerMoveToTarget` 0x8C02654A | Move toward a target with the source acceleration, speed, turning, and stopping rules |
+| Player pivot | `playerPivotTurn` 0x8C027530 | Turn/reorient the player while preserving the original movement state |
+| Arm/racket reach | `playerSolveArmReach` 0x8C027794 | Solve the arm/racket reach pose from the ball and player state |
+| Swing selection | `playerChooseSwing` 0x8C028DE0; `playerStartSwing` 0x8C028514 | Choose and start the appropriate shot/swing animation and timing |
+| Racket contact | `racketHitCheck` 0x8C01B30A | Determine whether the racket contacts the ball and produce contact data |
+| Ball flight and reach sampling | `ballMove` 0x8C023520 in `src/ballmove_b.c` | Integrate the ball, bounce it, and record player interception/reach samples |
+| Ball frame orchestration | `ballExec` 0x8C023204 | Drive the ball's per-frame work around `ballMove` |
+| CPU movement | `cpuSglMove` 0x8C03D06C | Produce CPU movement intent and movement targets |
+| CPU chase plan | `cpuChasePlan` 0x8C03F630 in `src/cpuchase_b.c` | Choose a chase/interception target from predicted ball and player state |
+| CPU ball prediction | `cpuBallPredict` 0x8C03E688 | Predict future ball position for CPU decision-making |
+| CPU shot decision | `cpuSglHitCheck` 0x8C042C2C; `cpuSglShot` 0x8C0449B4 | Decide whether/how the CPU returns the ball |
+| Service | `serveGetPos` 0x8C01A592; `serveGetServer` 0x8C01A5D6; `serveGetReceiver` 0x8C01A5F6; `cpuSglServe` 0x8C0465D0 | Establish server/receiver and create the serve state |
+| Score and point progression | `scoreReset` 0x8C0191B0; `scoreAddPoint` 0x8C019200; `matchPointWon` 0x8C01A078 | Apply tennis scoring and advance points/games |
+| Net and line decisions | `shotCheckNet` 0x8C029D38; `lineJudgeCall` (called by `ballMove`) | Resolve net faults and line calls |
+| Court collision setup | `courtColliInit` 0x8C0297DC; `courtColliEntry` 0x8C029874 | Set up court collision data used by player/ball logic |
+
+The source function index is the address/name reference. Generated source files are split into batches, so use `functions.txt` to locate a function before choosing its source file. `playerControl` is in `src/gen_sr.c`; `ballMove` and `cpuChasePlan` are the dedicated hand-reconstructed files `src/ballmove_b.c` and `src/cpuchase_b.c`.
+
+## Dreamcast dependencies and Unity replacements
+
+| Dreamcast dependency in original C | Where it appears | Unity-side replacement |
+|---|---|---|
+| Fixed RAM addresses (0x8C... globals) | Match, player, ball, tables, stage state | Typed C# state objects: `MatchState`, `PlayerState[]`, `BallState`, and explicit configuration/data tables |
+| Pointer arithmetic and offset macros (`PI/PF/PV/BV/BI/BF`) | Especially `ballMove`, `playerControl`, `cpuChasePlan` | Named fields and small state structs/classes. Keep an offset-to-field map for traceability; do not reproduce byte offsets in gameplay code |
+| Global frame delta at 0x8C23D204 | `ballMove` | Explicit simulation delta/substep duration supplied by the match simulation clock |
+| Bounce tables at 0x8C105FD0 and 0x8C106314 | `ballMove` | Imported/verified C# data tables behind `IBallBounceTable`; do not guess values or substitute PhysicMaterial |
+| Reach profile table at 0x8C105FE0 | `ballMove`, `playerControl` | Typed `IReachProfileTable` populated from verified source data |
+| Match flags and configured court/surface global | `ballMove` | Explicit `MatchRules` / `CourtSurfaceConfig` passed to the simulation |
+| Vector helper calls (`nlScaleVector`, `nlAddVector`, `vecLineCrossXZ`) | Ball movement and CPU prediction | Deterministic C# vector math with tests. `vecLineCrossXZ` must match the original XZ-plane convention before claiming parity |
+| Dreamcast player pad reads (`playerReadPad`, peripheral APIs) | Player control | Unity Input System adapter producing the same logical directional/shot input state |
+| CPU input injected through original globals | CPU control | CPU decision service writes the same logical input/intent structure as a human controller |
+| Motion system and animation tables | Player execution/swing | Unity Animator/animation adapter. Gameplay timing/state transitions remain in C#; Animator is presentation |
+| Dreamcast net/line/foot-slide functions | Tail of `ballMove` | Explicit services/events: net collision and line adjudication in gameplay; foot-slide sound as an audio event |
+| Dreamcast sound calls (`seShotHit`, `seShotHit2`, `seFootSlide`, etc.) | Player/ball control | Audio event IDs sent to a Unity AudioSource/audio service |
+| Maple/controller vibration APIs | Input feedback | Unity gamepad haptics where supported; no-op on unsupported devices |
+| PowerVR/KOS rendering, texture, sprite and camera APIs | Presentation | Unity URP, GameObjects, cameras, materials, UI and animation. These are not part of the gameplay port |
+| GD-ROM/ADX/VMU and Dreamcast save services | Loading/audio/save | Unity Addressables or ordinary asset loading, Unity audio, and platform save abstraction. Not required for the first playable rally |
+
+## What the current C# slice actually covers
+
+The current `unity-port/Runtime/Ball` code is a standalone .NET implementation of the ball substep/bounce loop and a first player-reach sampler. It deliberately uses `System.Numerics.Vector3` so the simulation can be tested outside Unity. Unity can consume this deterministic core through a thin adapter that copies values to/from `UnityEngine.Vector3`; the core should not depend on Transform or Rigidbody.
+
+The following dependencies are still open and block calling this a faithful ball port:
+
+1. Exact bounce coefficient table contents and the final surface-mode source.
+2. Exact reach-profile table contents.
+3. Exact `vecLineCrossXZ` behaviour.
+4. Exact caller pointer/base relationship for the `ballMove` ball record.
+5. Unity/gameplay implementations for `netHitBall`, `lineJudgeCall`, and the foot-slide audio event.
+6. Source-derived parity tests for the full branches, not only smoke tests.
+
+The reach sampler must also be reviewed line-by-line against `src/ballmove_b.c`; tests that only exercise a chosen branch do not prove the other branches are correct.
+
+## Fastest route to a playable Unity rally
+
+Port only this dependency closure first:
+
+1. Ball state + ball flight + verified bounce tables.
+2. Player state + `playerMoveToTarget` + `playerPivotTurn`.
+3. `playerControl` contact path + `racketHitCheck` + arm reach/swing decision.
+4. CPU chase closure: `cpuSglMove`, `cpuChasePlan`, `cpuBallPredict`, and CPU shot decision.
+5. Serve, point scoring, and match loop.
+6. Unity adapters for input, transforms, animation, court/net collision, and audio events.
+
+Do not port the remaining menu, career, replay, Dreamcast SDK, renderer, storage, or hardware code to reach the first rally. Those are outside the first playable dependency closure.
